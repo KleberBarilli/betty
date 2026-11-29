@@ -4390,7 +4390,10 @@ grupo.stake += getStake(d);
 }
 const nFechadas = fechadoDb ? (Number(fechadoDb.total) || 0) : fechadosF.length;
 const stakeAbertas = abertosF.reduce((s, d) => s + getStake(d), 0);
-const saldos = { polymarket: POLY_API_BALANCE, kalshi: KALSHI_API_BALANCE, predict: PREDICT_API_BALANCE };
+// Todas as casas com saldo confirmado. Nas que não informam valor a mercado
+// (SX Bet, Cloudbet, BetDEX) o saldo exclui o dinheiro das apostas abertas,
+// que entram pelo stake (getValorAtual).
+const saldos = saldoPorCasa();
 const casasPatrimonio = casasAtivas.filter(casa => Number.isFinite(saldos[casa]));
 const patrimonioParcial = casasPatrimonio.length !== casasAtivas.length;
 const valorAberto = abertosF.filter(d => casasPatrimonio.includes(casaDaAposta(d))).reduce((s, d) => s + getValorAtual(d), 0);
