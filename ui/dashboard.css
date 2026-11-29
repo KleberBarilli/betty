@@ -833,6 +833,8 @@ th.col-profit, td.col-profit { width: 11%; text-align: right; font-variant-numer
 .casa-badge.casa-kalshi { color: var(--pos); background: var(--card-2); border-color: var(--border); }
 .casa-badge.casa-predict, .date-value.casa-predict { color: #c084fc; }
 .casa-badge.casa-sxbet, .date-value.casa-sxbet { color: #fbbf24; }
+.casa-badge.casa-cloudbet, .date-value.casa-cloudbet { color: #fb923c; }
+.casa-badge.casa-betdex, .date-value.casa-betdex { color: #f472b6; }
 .connection-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .connection-card.stake-platform-card { background: transparent; padding: 14px; }
 .connection-card h3 { font-size: 1rem; font-weight: 750; margin-bottom: 5px; }

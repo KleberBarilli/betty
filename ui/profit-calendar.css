@@ -80,6 +80,8 @@
 .calendar-house-kalshi { color: color-mix(in srgb, var(--pos) 45%, var(--muted)); }
 .calendar-house-predict { color: #c084fc; }
 .calendar-house-sxbet { color: #fbbf24; }
+.calendar-house-cloudbet { color: #fb923c; }
+.calendar-house-betdex { color: #f472b6; }
 .calendar-bet-meta { color: var(--muted); font-size: .7rem; font-weight: 500; line-height: 15px; }
 .calendar-bet-game { display: flex; align-items: center; min-width: 0; color: var(--text); font-size: .82rem; font-weight: 550; line-height: 18px; }
 .calendar-bet-divider { flex-shrink: 0; color: var(--muted); font-size: .7rem; }

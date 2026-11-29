@@ -140,6 +140,8 @@ Atualizar agora
 <button type="button" class="chart-house-option" data-casa="kalshi" data-on-click="alterarCasaGrafico('kalshi')">Kalshi</button>
 <button type="button" class="chart-house-option" data-casa="predict" data-on-click="alterarCasaGrafico('predict')">Predict.fun</button>
 <button type="button" class="chart-house-option" data-casa="sxbet" data-on-click="alterarCasaGrafico('sxbet')">SX Bet</button>
+<button type="button" class="chart-house-option" data-casa="cloudbet" data-on-click="alterarCasaGrafico('cloudbet')">Cloudbet</button>
+<button type="button" class="chart-house-option" data-casa="betdex" data-on-click="alterarCasaGrafico('betdex')">BetDEX</button>
 </div>
 </div>
 </div>
@@ -208,7 +210,7 @@ data-on-input="aplicarFiltrosDebounced()"
 <select id="filtroCasaSelect" aria-label="Filtrar por casa" data-on-change="alterarFiltroCasa(this.value)">
 <option value="todas">Todas</option>
 <option value="polymarket">Polymarket</option>
-<option value="kalshi">Kalshi</option><option value="predict">Predict.fun</option><option value="sxbet">SX Bet</option>
+<option value="kalshi">Kalshi</option><option value="predict">Predict.fun</option><option value="sxbet">SX Bet</option><option value="cloudbet">Cloudbet</option><option value="betdex">BetDEX</option>
 </select>
 </div>
 </div>
@@ -258,7 +260,7 @@ data-on-input="aplicarFiltrosDebounced()"
 </div>
 <div class="profit-calendar-filters">
 <div class="profit-calendar-month-field"><label for="profitCalendarMonthInput">Mês</label><button type="button" id="profitCalendarMonthInput" class="profit-calendar-month-button" aria-label="Mês do calendário" aria-haspopup="dialog" aria-expanded="false" aria-controls="profitCalendarMonthPopup" data-on-click="toggleSeletorMesProfit(event)"><span id="profitCalendarMonthLabel"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></svg></button><div id="profitCalendarMonthPopup" class="date-popup profit-calendar-month-popup" role="dialog" aria-label="Selecionar mês do calendário" hidden></div></div>
-<label>Casa<select id="profitCalendarHouse" data-on-change="alterarCasaProfit(this.value)"><option value="todas">Todas as casas</option><option value="polymarket">Polymarket</option><option value="kalshi">Kalshi</option><option value="predict">Predict.fun</option><option value="sxbet">SX Bet</option></select></label>
+<label>Casa<select id="profitCalendarHouse" data-on-change="alterarCasaProfit(this.value)"><option value="todas">Todas as casas</option><option value="polymarket">Polymarket</option><option value="kalshi">Kalshi</option><option value="predict">Predict.fun</option><option value="sxbet">SX Bet</option><option value="cloudbet">Cloudbet</option><option value="betdex">BetDEX</option></select></label>
 <label>Unidade<select id="profitCalendarUnit" data-on-change="alterarUnidadeProfit(this.value)"><option value="usd">US$</option><option value="stake">Stake (u)</option></select></label>
 </div>
 </div>
@@ -297,7 +299,7 @@ data-on-input="aplicarFiltrosDebounced()"
 <select id="statsHouseFilter" aria-label="Filtrar estatísticas por casa" data-on-change="alterarFiltroCasaEstat(this.value)">
 <option value="todas">Todas</option>
 <option value="polymarket">Polymarket</option>
-<option value="kalshi">Kalshi</option><option value="predict">Predict.fun</option><option value="sxbet">SX Bet</option>
+<option value="kalshi">Kalshi</option><option value="predict">Predict.fun</option><option value="sxbet">SX Bet</option><option value="cloudbet">Cloudbet</option><option value="betdex">BetDEX</option>
 </select>
 </label>
 </div>
@@ -415,7 +417,7 @@ data-on-input="aplicarFiltrosDebounced()"
 </div>
 <div class="aviso-download" id="avisoDownload" role="status" aria-live="polite" hidden></div>
 <footer class="page-footer">
-Dados via <a href="https://polymarket.com" target="_blank" rel="noopener">Polymarket</a> · <a href="https://kalshi.com" target="_blank" rel="noopener">Kalshi</a> · <a href="https://predict.fun/" target="_blank" rel="noopener">Predict.fun</a> · <a href="https://sx.bet/" target="_blank" rel="noopener">SX Bet</a> · Betty
+Dados via <a href="https://polymarket.com" target="_blank" rel="noopener">Polymarket</a> · <a href="https://kalshi.com" target="_blank" rel="noopener">Kalshi</a> · <a href="https://predict.fun/" target="_blank" rel="noopener">Predict.fun</a> · <a href="https://sx.bet/" target="_blank" rel="noopener">SX Bet</a> · <a href="https://www.cloudbet.com/" target="_blank" rel="noopener">Cloudbet</a> · <a href="https://www.betdex.com/" target="_blank" rel="noopener">BetDEX</a> · Betty
 </footer>
 </main>
 <script src="/i18n.js"></script>

@@ -1,4 +1,5 @@
-//! Casas acompanhadas só por leitura: Predict.fun e SX Bet. Igual a
+//! Casas acompanhadas só por leitura: Predict.fun, SX Bet, Cloudbet
+//! (`cloudbet.rs`) e BetDEX (`betdex.rs`). Predict.fun e SX Bet são iguais a
 //! `lib/tracked-platforms.js` e às rotas `/api/connections/:platform`,
 //! `/api/tracked/:platform/sync` e dos saldos no `server.js`.
 //!
@@ -26,13 +27,16 @@ const PREDICT: &str = "https://api.predict.fun/v1";
 const SX: &str = "https://api.sx.bet";
 const PREDICT_USDT: &str = "0x55d398326f99059fF775485246999027B3197955";
 const BNB_RPCS: [&str; 2] = ["https://bsc-dataseed.bnbchain.org", "https://bsc-dataseed-public.bnbchain.org"];
-const PRAZO_PADRAO: Duration = Duration::from_secs(20);
+pub(crate) const PRAZO_PADRAO: Duration = Duration::from_secs(20);
 const TOLERANCIA: f64 = 1e-7;
 
 /// `trackedPlatforms`.
 pub fn casa_valida(casa: &str) -> bool {
-    casa == "predict" || casa == "sxbet"
+    RASTREADAS.contains(&casa)
 }
+
+/// Casas lidas pelo backend (`/api/tracked/:platform/*`).
+pub const RASTREADAS: [&str; 4] = ["predict", "sxbet", "cloudbet", "betdex"];
 
 /// Agendas de categoria do Predict.fun (`predictScheduleCache`).
 #[derive(Default)]
@@ -67,11 +71,11 @@ static CLIENTE: LazyLock<reqwest::Client> = LazyLock::new(|| {
         .expect("cliente HTTP")
 });
 
-fn invalida() -> anyhow::Error {
+pub(crate) fn invalida() -> anyhow::Error {
     anyhow!("Resposta inválida da plataforma.")
 }
 
-fn agora_ms() -> f64 {
+pub(crate) fn agora_ms() -> f64 {
     chrono::Utc::now().timestamp_millis() as f64
 }
 
@@ -88,10 +92,10 @@ fn form(s: &str) -> String {
     saida
 }
 
-type Consulta<'a> = Vec<(&'a str, String)>;
+pub(crate) type Consulta<'a> = Vec<(&'a str, String)>;
 
 /// `request()`: GET com `accept: application/json`; não-2xx vira erro com o status.
-async fn pedir(base: &str, caminho: &str, consulta: &Consulta<'_>, cabecalho: Option<(&str, &str)>, prazo: Duration) -> Result<Value> {
+pub(crate) async fn pedir(base: &str, caminho: &str, consulta: &Consulta<'_>, cabecalho: Option<(&str, &str)>, prazo: Duration) -> Result<Value> {
     let q: Vec<String> = consulta.iter().map(|(k, v)| format!("{}={}", form(k), form(v))).collect();
     let url = format!("{base}{caminho}?{}", q.join("&"));
     let mut r = CLIENTE.get(url).header("accept", "application/json").timeout(prazo);
@@ -129,16 +133,16 @@ fn unidades(v: Option<&Value>, expoente: i32) -> Result<f64> {
 }
 
 /// `isoDate()`.
-fn iso_date(v: Option<&Value>) -> String {
+pub(crate) fn iso_date(v: Option<&Value>) -> String {
     audit::timestamp_ms(v).and_then(js::iso).unwrap_or_default()
 }
 
 /// `String(v || '')`.
-fn texto(v: Option<&Value>) -> String {
+pub(crate) fn texto(v: Option<&Value>) -> String {
     if js::truthy(v) { js::string(v) } else { String::new() }
 }
 
-fn n_json(n: f64) -> Value {
+pub(crate) fn n_json(n: f64) -> Value {
     js::numero_json(n)
 }
 
@@ -213,7 +217,7 @@ impl Paginas {
     }
 }
 
-const LIMITE_PAGINAS: usize = 1000;
+pub(crate) const LIMITE_PAGINAS: usize = 1000;
 
 fn tirar(v: &mut Value, chave: &str) -> Option<Value> {
     v.as_object_mut().and_then(|o| o.remove(chave))
@@ -304,7 +308,7 @@ async fn saldo_sx(chave: &str) -> Result<(f64, f64)> {
     }
 }
 
-fn categoria_sx(rotulo: &str) -> &'static str {
+pub(crate) fn categoria_sx(rotulo: &str) -> &'static str {
     match rotulo {
         "soccer" => "Futebol",
         "basketball" => "Basquete",
@@ -1310,10 +1314,10 @@ impl Montagem {
     }
 }
 
-struct Foto {
-    abertas: Vec<Value>,
-    fechadas: Vec<Value>,
-    aviso: String,
+pub(crate) struct Foto {
+    pub abertas: Vec<Value>,
+    pub fechadas: Vec<Value>,
+    pub aviso: String,
 }
 
 /// `predictSnapshot()`.
@@ -1684,16 +1688,33 @@ async fn cifrada_atual(estado: &Estado, casa: &str) -> Result<Option<String>> {
 struct Credenciais {
     chave: zeroize::Zeroizing<String>,
     carteira: String,
+    /// App ID da BetDEX.
+    app: String,
+}
+
+impl Credenciais {
+    fn betdex(&self) -> crate::betdex::Conta<'_> {
+        crate::betdex::Conta { app: &self.app, carteira: &self.carteira, chave: &self.chave }
+    }
 }
 
 fn credenciais(estado: &Estado, cifrada: &str) -> Result<Credenciais> {
     let texto = estado.chave.decrypt(cifrada)?;
     let v: Value = serde_json::from_str(&texto)?;
-    Ok(Credenciais { chave: zeroize::Zeroizing::new(js::string(v.get("apiKey"))), carteira: js::string(v.get("wallet")) })
+    Ok(Credenciais {
+        chave: zeroize::Zeroizing::new(js::string(v.get("apiKey"))),
+        carteira: js::string(v.get("wallet")),
+        app: if v.get("appId").is_some() { js::string(v.get("appId")) } else { String::new() },
+    })
 }
 
 async fn validar(casa: &str, cred: &Credenciais) -> Result<String> {
-    if casa == "predict" { validar_predict(&cred.chave, &cred.carteira).await } else { validar_sx(&cred.chave).await }
+    match casa {
+        "predict" => validar_predict(&cred.chave, &cred.carteira).await,
+        "cloudbet" => crate::cloudbet::validar(&cred.chave).await,
+        "betdex" => crate::betdex::validar(&cred.betdex()).await,
+        _ => validar_sx(&cred.chave).await,
+    }
 }
 
 /// `POST /api/connections/:platform`.
@@ -1702,7 +1723,11 @@ pub async fn conectar(estado: &Estado, casa: &str, corpo: &Value) -> Result<ApiR
         return Ok(desconhecida());
     }
     let chave = corpo.get("apiKey").and_then(Value::as_str).map_or(String::new(), |s| s.trim().to_string());
-    let carteira = corpo.get("wallet").and_then(Value::as_str).map_or(String::new(), |s| s.trim().to_lowercase());
+    let carteira_bruta = corpo.get("wallet").and_then(Value::as_str).map_or(String::new(), |s| s.trim().to_string());
+    // O Wallet ID da BetDEX diferencia maiúsculas; os endereços 0x não.
+    let carteira = if casa == "betdex" { carteira_bruta } else { carteira_bruta.to_lowercase() };
+    let app = corpo.get("appId").and_then(Value::as_str).map_or(String::new(), |s| s.trim().to_string());
+    let id_valido = |s: &str| !s.is_empty() && s.len() <= 256 && s.bytes().all(|b| (b'!'..=b'~').contains(&b));
     if chave.is_empty() || chave.encode_utf16().count() > 1024 || !chave.bytes().all(|b| (b'!'..=b'~').contains(&b)) {
         return Ok(falha(StatusCode::BAD_REQUEST, "Informe uma chave de API válida."));
     }
@@ -1710,16 +1735,22 @@ pub async fn conectar(estado: &Estado, casa: &str, corpo: &Value) -> Result<ApiR
     if casa == "predict" && !carteira_ok {
         return Ok(falha(StatusCode::BAD_REQUEST, "Informe o endereço público da carteira da conta Predict.fun."));
     }
+    if casa == "betdex" && !(id_valido(&app) && id_valido(&carteira)) {
+        return Ok(falha(StatusCode::BAD_REQUEST, "Informe o App ID e o Wallet ID da conta BetDEX."));
+    }
     let resultado: Result<ApiResponse> = async {
         let anterior = cifrada_atual(estado, casa).await?;
-        let cred = Credenciais { chave: zeroize::Zeroizing::new(chave.clone()), carteira: carteira.clone() };
+        let cred = Credenciais { chave: zeroize::Zeroizing::new(chave.clone()), carteira: carteira.clone(), app: app.clone() };
         let conta = validar(casa, &cred).await?;
         let escopo = estado.chave.hmac_hex(&js::para_texto(&json!([estado.usuario.id, casa, conta])));
         if cifrada_atual(estado, casa).await? != anterior {
             return Ok(falha(StatusCode::CONFLICT, "A conexão mudou durante a validação. Tente novamente."));
         }
-        let json_cred =
-            zeroize::Zeroizing::new(if casa == "predict" { js::para_texto(&json!({ "apiKey": chave, "wallet": carteira })) } else { js::para_texto(&json!({ "apiKey": chave })) });
+        let json_cred = zeroize::Zeroizing::new(match casa {
+            "predict" => js::para_texto(&json!({ "apiKey": chave, "wallet": carteira })),
+            "betdex" => js::para_texto(&json!({ "apiKey": chave, "wallet": carteira, "appId": app })),
+            _ => js::para_texto(&json!({ "apiKey": chave })),
+        });
         let cifrada = estado.chave.encrypt(&json_cred)?;
         let (u, p) = (estado.usuario.id.clone(), casa.to_string());
         estado
@@ -1738,6 +1769,8 @@ pub async fn conectar(estado: &Estado, casa: &str, corpo: &Value) -> Result<ApiR
     .await;
     Ok(resultado.unwrap_or_else(|e| match net::status_do_erro(&e) {
         Some(401 | 403) => falha(StatusCode::BAD_REQUEST, "A API recusou a chave ou suas permissões."),
+        // A BetDEX responde 404 quando o App ID, o Wallet ID ou a chave não existem.
+        Some(404) if casa == "betdex" => falha(StatusCode::BAD_REQUEST, "A BetDEX não reconheceu o App ID, o Wallet ID ou a chave."),
         _ => {
             eprintln!("[{casa}] conexão: {e:#}");
             falha(StatusCode::BAD_GATEWAY, "Não foi possível validar a conta na plataforma.")
@@ -1844,10 +1877,11 @@ pub async fn sincronizar(estado: &Estado, casa: &str) -> ApiResponse {
     let (escopo, cifrada) = conexao;
     let r: Result<Option<Value>> = async {
         let cred = credenciais(estado, &cifrada)?;
-        let foto = if casa == "predict" {
-            foto_predict(&estado.tracked, &cred.chave, &cred.carteira).await?
-        } else {
-            foto_sx(&cred.chave).await?
+        let foto = match casa {
+            "predict" => foto_predict(&estado.tracked, &cred.chave, &cred.carteira).await?,
+            "cloudbet" => crate::cloudbet::foto(&cred.chave).await?,
+            "betdex" => crate::betdex::foto(&cred.betdex()).await?,
+            _ => foto_sx(&cred.chave).await?,
         };
         if cifrada_atual(estado, casa).await?.as_deref() != Some(cifrada.as_str()) {
             return Ok(None);
@@ -1876,7 +1910,12 @@ pub async fn sincronizar(estado: &Estado, casa: &str) -> ApiResponse {
             } else {
                 "Não foi possível sincronizar com a plataforma."
             };
-            falha(StatusCode::BAD_GATEWAY, msg)
+            // BetDEX: a etapa e a explicação da API aparecem na interface (sem a chave).
+            let detalhe = match (casa, credenciais(estado, &cifrada)) {
+                ("betdex", Ok(cred)) => crate::betdex::detalhe_erro(&e, &cred.chave),
+                _ => String::new(),
+            };
+            if detalhe.is_empty() { falha(StatusCode::BAD_GATEWAY, msg) } else { falha(StatusCode::BAD_GATEWAY, &format!("{msg} — {detalhe}")) }
         }
     }
 }
@@ -1908,6 +1947,42 @@ pub async fn saldo_predict(estado: &Estado) -> ApiResponse {
             eprintln!("[predict] saldo: {e:#}");
             falha(StatusCode::BAD_GATEWAY, "Não foi possível consultar o saldo em USDT do Predict.fun.")
         }
+    }
+}
+
+/// `GET /api/tracked/{cloudbet,betdex}/balance`: saldo em dólar.
+pub async fn saldo_simples(estado: &Estado, casa: &str) -> ApiResponse {
+    let (nao_conectada, recusou, falhou) = match casa {
+        "cloudbet" => (
+            "Conta Cloudbet não conectada.",
+            "A Cloudbet recusou a leitura do saldo com esta chave.",
+            "Não foi possível consultar o saldo da Cloudbet.",
+        ),
+        "betdex" => ("Conta BetDEX não conectada.", "A BetDEX recusou a leitura do saldo.", "Não foi possível consultar o saldo da BetDEX."),
+        _ => return desconhecida(),
+    };
+    let Ok(Some(cifrada)) = cifrada_atual(estado, casa).await else {
+        return falha(StatusCode::CONFLICT, nao_conectada);
+    };
+    let r: Result<f64> = async {
+        let cred = credenciais(estado, &cifrada)?;
+        if casa == "cloudbet" { crate::cloudbet::saldo(&cred.chave).await } else { crate::betdex::saldo(&cred.betdex()).await }
+    }
+    .await;
+    match r {
+        Ok(v) => {
+            if cifrada_atual(estado, casa).await.ok().flatten().as_deref() != Some(cifrada.as_str()) {
+                return falha(StatusCode::CONFLICT, "A conexão mudou durante a consulta.");
+            }
+            resposta(StatusCode::OK, json!({ "ok": true, "balance": n_json(v) }))
+        }
+        Err(e) => match net::status_do_erro(&e) {
+            Some(401 | 403) => falha(StatusCode::FORBIDDEN, recusou),
+            _ => {
+                eprintln!("[{casa}] saldo: {e:#}");
+                falha(StatusCode::BAD_GATEWAY, falhou)
+            }
+        },
     }
 }
 

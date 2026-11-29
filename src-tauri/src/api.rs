@@ -16,7 +16,7 @@ use crate::poly::{self, EstadoPoly};
 use crate::{history, js, ledger, poly_datas, tracked};
 
 /// Casas na ordem do `CASAS_HISTORICO` do Electron.
-pub const CASAS: [&str; 4] = ["polymarket", "kalshi", "predict", "sxbet"];
+pub const CASAS: [&str; 6] = ["polymarket", "kalshi", "predict", "sxbet", "cloudbet", "betdex"];
 
 /// Limites do `express.json()` do backend antigo: 2 MB em geral e 8 MB nas
 /// rotas que recebem lotes do histórico.
@@ -265,13 +265,16 @@ fn segmento<'a>(p: &'a str, prefixo: &str, sufixo: &str) -> Option<&'a str> {
     (!s.is_empty() && !s.contains('/')).then_some(s)
 }
 
-/// Predict.fun e SX Bet: conexão, teste, sincronização e saldos.
+/// Predict.fun, SX Bet, Cloudbet e BetDEX: conexão, teste, sincronização e saldos.
 async fn rastreadas(estado: &Estado, metodo: &str, p: &str, corpo: &[u8]) -> Resultado {
     if metodo == "GET" && p == "/api/tracked/predict/balance" {
         return Ok(tracked::saldo_predict(estado).await);
     }
     if metodo == "GET" && p == "/api/tracked/sxbet/balance" {
         return Ok(tracked::saldo_sxbet(estado).await);
+    }
+    if metodo == "GET" && (p == "/api/tracked/cloudbet/balance" || p == "/api/tracked/betdex/balance") {
+        return Ok(tracked::saldo_simples(estado, segmento(p, "/api/tracked/", "/balance").unwrap_or("")).await);
     }
     let conexao = segmento(p, "/api/connections/", "");
     match (metodo, conexao) {
@@ -514,6 +517,8 @@ fn conexoes_seguras(c: &Connection, chave: &MasterKey, user_id: &str) -> anyhow:
         "kalshi": preenchido(&kalshi_key) && preenchido(&kalshi_priv),
         "predict": conectadas.iter().any(|p| p == "predict"),
         "sxbet": conectadas.iter().any(|p| p == "sxbet"),
+        "cloudbet": conectadas.iter().any(|p| p == "cloudbet"),
+        "betdex": conectadas.iter().any(|p| p == "betdex"),
         "trackedHistory": historico_rastreado,
         "updatedAt": updated_at
     }))
@@ -1102,5 +1107,16 @@ mod tests {
         let r = chamar(&e, Method::DELETE, "/api/connections/sxbet", Value::Null);
         assert_eq!(r.status, StatusCode::OK);
         assert_eq!(r.body["connections"]["sxbet"], json!(false));
+        // Cloudbet e BetDEX: mesmas rotas, sem nenhuma consulta externa.
+        for casa in ["cloudbet", "betdex"] {
+            let r = chamar(&e, Method::GET, &format!("/api/tracked/{casa}/balance"), Value::Null);
+            assert_eq!(r.status, StatusCode::CONFLICT);
+            let r = chamar(&e, Method::POST, &format!("/api/tracked/{casa}/sync"), json!({}));
+            assert_eq!(r.status, StatusCode::CONFLICT);
+            let r = chamar(&e, Method::DELETE, &format!("/api/connections/{casa}"), Value::Null);
+            assert_eq!(r.body["connections"][casa], json!(false));
+        }
+        let r = chamar(&e, Method::POST, "/api/connections/betdex", json!({ "apiKey": "abc", "wallet": "w" }));
+        assert_eq!(r.body["error"].as_str(), Some("Informe o App ID e o Wallet ID da conta BetDEX."));
     }
 }

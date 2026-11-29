@@ -43,7 +43,7 @@
   function pnlTimestamp(d, marketResolution) {
     const confirmed=timestampMs(d?._confirmedClosedTs);
     if(confirmed)return confirmed;
-    if (['predict', 'sxbet'].includes(d?._platform)) return timestampMs(d._realizedAt) || 0;
+    if (['predict', 'sxbet', 'cloudbet', 'betdex'].includes(d?._platform)) return timestampMs(d._realizedAt) || 0;
     if (String(d?._platform || 'polymarket').toLowerCase() === 'kalshi') {
       return timestampMs(d?._settledTime || d?.settled_time || d?.settlement_time)
         || timestampMs(d?._saleTs || d?._lastTradeTs) || 0;

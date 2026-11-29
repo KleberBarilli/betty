@@ -134,7 +134,7 @@ pub fn pnl_timestamp(d: &Value, resolucao_mercado: Option<&Value>) -> R<f64> {
     if let Some(c) = timestamp_ms(campo("_confirmedClosedTs")) {
         return Ok(c);
     }
-    if matches!(campo("_platform").and_then(Value::as_str), Some("predict" | "sxbet")) {
+    if campo("_platform").and_then(Value::as_str).is_some_and(crate::tracked::casa_valida) {
         return Ok(timestamp_ms(campo("_realizedAt")).unwrap_or(0.0));
     }
     if titles::plataforma(d, "polymarket") == "kalshi" {
@@ -347,7 +347,7 @@ pub fn chave_ledger_fechada(d: &Value) -> R<String> {
     };
     let texto = |v: Option<&Value>| js::texto_ou_vazio(v);
     Ok(match plataforma.as_str() {
-        "predict" | "sxbet" => format!("{plataforma}|{}", texto(ou(d.get("slug"), d.get("id")))),
+        "predict" | "sxbet" | "cloudbet" | "betdex" => format!("{plataforma}|{}", texto(ou(d.get("slug"), d.get("id")))),
         // O ticker é a identidade do mercado; versões antigas mudavam o conditionId.
         "kalshi" => format!("kalshi|{}", js::trim_js(&texto(ou(ou(d.get("slug"), d.get("ticker")), d.get("market_ticker"))))),
         _ => {
@@ -380,7 +380,7 @@ pub fn indice_historico_fechado(d: &Value, metas: Option<&Value>) -> R<Value> {
     }
     let inicio_estrito = gamma::parse_api_date(d.get("_startDate"));
     let casa = d.get("_platform").and_then(Value::as_str);
-    let aquisicao = if matches!(casa, Some("predict" | "sxbet")) { timestamp_ms(d.get("timestamp")).map(f64::trunc) } else { None };
+    let aquisicao = if casa.is_some_and(crate::tracked::casa_valida) { timestamp_ms(d.get("timestamp")).map(f64::trunc) } else { None };
     let tabela = if casa == Some("predict") { aquisicao } else { data_inicio_aposta(d)?.or(aquisicao) };
     let pnl_ts = get_ts_resultado_pnl(d, metas)?;
     let titulo = exibicao::titulo_exibicao(d)?;

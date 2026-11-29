@@ -75,6 +75,12 @@
   // A ordem importa: expressões longas antes das palavras que elas contêm.
   const TRECHOS = [
     [/^Posição$/g, 'Position'],
+    // Cloudbet, BetDEX e SX Bet (gravados em português pelo backend).
+    [/ \(contra\)/g, ' (against)'],
+    [palavra('Múltipla(?= \\(\\d+\\))'), 'Parlay'],
+    [palavra('Evento(?= \\d)'), 'Event'],
+    [palavra('Mercado BetDEX'), 'BetDEX market'],
+    [palavra('Mercado SX Bet'), 'SX Bet market'],
     [palavra('Confronto indisponível'), 'Matchup unavailable'],
     [palavra('Mercado não confirmado(?=:)'), 'Unconfirmed market'],
     [palavra('Seleção(?=:)'), 'Selection'],
@@ -137,7 +143,7 @@
     ['assists', 'assistências'], ['assist', 'assistência'], ['3-pointers?', 'cestas de 3'], ['corners', 'escanteios'],
     ['corner', 'escanteio'], ['rebounds', 'rebotes'], ['rebound', 'rebote'], ['goals', 'gols'], ['goal', 'gol'],
     ['points', 'pontos'], ['point', 'ponto'], ['saves', 'defesas'], ['steals', 'roubos'], ['blocks', 'bloqueios'],
-    ['maps', 'mapas'], ['selection', 'seleção']
+    ['maps', 'mapas'], ['selection', 'seleção'], ['parlay', 'múltipla']
   ].map(([en, pt]) => [palavra(en), pt]);
 
   function termoNoIndice(termo) {

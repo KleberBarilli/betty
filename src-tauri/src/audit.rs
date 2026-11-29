@@ -50,7 +50,7 @@ pub fn pnl_timestamp(d: &Value, resolucao_mercado: Option<&Value>) -> f64 {
     if let Some(c) = timestamp_ms(d.get("_confirmedClosedTs")).filter(|c| *c != 0.0) {
         return c;
     }
-    if matches!(d.get("_platform").and_then(Value::as_str), Some("predict" | "sxbet")) {
+    if d.get("_platform").and_then(Value::as_str).is_some_and(crate::tracked::casa_valida) {
         return timestamp_ms(d.get("_realizedAt")).unwrap_or(0.0);
     }
     let ou = |t: Option<f64>| t.filter(|v| *v != 0.0);

@@ -20,8 +20,8 @@
     "publisher": "Kleber Barilli",
     "copyright": "© 2026 Kleber Barilli",
     "category": "Finance",
-    "shortDescription": "Acompanhamento de apostas na Polymarket, Kalshi, Predict.fun e SX Bet",
-    "longDescription": "Betty reúne posições, histórico e estatísticas das casas Polymarket, Kalshi, Predict.fun e SX Bet. O acesso às casas é somente leitura: o app nunca envia ordens.",
+    "shortDescription": "Acompanhamento de apostas na Polymarket, Kalshi, Predict.fun, SX Bet, Cloudbet e BetDEX",
+    "longDescription": "Betty reúne posições, histórico e estatísticas das casas Polymarket, Kalshi, Predict.fun, SX Bet, Cloudbet e BetDEX. O acesso às casas é somente leitura: o app nunca envia ordens.",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png", "icons/icon.ico"],
     "resources": [],
     "windows": {

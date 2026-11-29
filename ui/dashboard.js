@@ -32,8 +32,13 @@ let KALSHI_API_BALANCE = null;
 let POLY_API_BALANCE = null;
 let PREDICT_API_BALANCE = null;
 let SXBET_API_BALANCE = null;
+let CLOUDBET_API_BALANCE = null;
+let BETDEX_API_BALANCE = null;
 let saldoPredictFalhou = false;
-const CASAS_NOVAS = { predict: "Predict.fun", sxbet: "SX Bet" };
+const CASAS_NOVAS = { predict: "Predict.fun", sxbet: "SX Bet", cloudbet: "Cloudbet", betdex: "BetDEX" };
+// Casas que informam só a exposição das posições abertas, sem valor a mercado.
+const CASAS_SEM_COTACAO = new Set(["sxbet", "cloudbet", "betdex"]);
+const semCotacao = d => CASAS_SEM_COTACAO.has(d?._platform);
 const NOMES_CASAS = { polymarket: "Polymarket", kalshi: "Kalshi", ...CASAS_NOVAS };
 const CASAS_STAKE = Object.keys(NOMES_CASAS);
 function normalizarRegrasStake(regras) {
@@ -515,8 +520,12 @@ const VARIAVEIS_SALDO = {
 polymarket: [() => POLY_API_BALANCE, v => { POLY_API_BALANCE = v; }],
 kalshi: [() => KALSHI_API_BALANCE, v => { KALSHI_API_BALANCE = v; }],
 predict: [() => PREDICT_API_BALANCE, v => { PREDICT_API_BALANCE = v; }],
-sxbet: [() => SXBET_API_BALANCE, v => { SXBET_API_BALANCE = v; }]
+sxbet: [() => SXBET_API_BALANCE, v => { SXBET_API_BALANCE = v; }],
+cloudbet: [() => CLOUDBET_API_BALANCE, v => { CLOUDBET_API_BALANCE = v; }],
+betdex: [() => BETDEX_API_BALANCE, v => { BETDEX_API_BALANCE = v; }]
 };
+// Casas novas com saldo em `/api/tracked/:casa/balance` no formato { ok, balance }.
+const CASAS_SALDO_SIMPLES = ["cloudbet", "betdex"];
 function lerSaldosSalvos() {
 try {
 const o = JSON.parse(localStorage.getItem(SALDOS_SALVOS_KEY) || "null");
@@ -1127,15 +1136,23 @@ contaModalFoco = document.activeElement;
 const modal=document.getElementById("accountModal"), fields=document.getElementById("accountModalFields");
 const nome = CASAS_NOVAS[tipo];
 if (nome) {
-const predict = tipo === "predict";
+const campo = (id, label, placeholder = "") => `<label for="${id}">${tx(label)}</label><input id="${id}"${placeholder ? ` placeholder="${placeholder}"` : ""} autocomplete="off" spellcheck="false">`;
+const extras = {
+predict: campo("novaCasaWallet", "Endereço público da conta Predict.fun", "0x..."),
+betdex: campo("novaCasaAppId", "App ID") + campo("novaCasaWallet", "Wallet ID")
+}[tipo] || "";
+const notas = {
+predict: tx('Use o endereço da carteira da própria conta Predict.fun e uma chave do <a href="https://developers.predict.fun/" target="_blank" rel="noopener">console de desenvolvedores</a>.'),
+sxbet: tx('Use uma chave da seção Conta da SX Bet com acesso de leitura aos dados da sua conta.'),
+cloudbet: tx('Gere a chave em <a href="https://www.cloudbet.com/en/player/api" target="_blank" rel="noopener">Minha conta → API</a> da Cloudbet. <strong>A Cloudbet não oferece chave só de leitura: esta chave também permite apostar.</strong> O Betty só consulta saldo e apostas e nunca envia apostas. Se suspeitar de vazamento, revogue a chave na mesma página. Só entram apostas em dólar (USDT, USDC).'),
+betdex: tx('Gere a chave em <a href="https://www.betdex.com/account?tab=api-key" target="_blank" rel="noopener">Conta → API</a> da BetDEX, onde também aparecem o App ID e o Wallet ID. <strong>A BetDEX ainda não oferece chave só de leitura: esta chave também permite enviar ordens.</strong> O Betty só consulta saldo, ordens e resultados e nunca envia ordens. A BetDEX exige verificação de conta para liberar a API.')
+};
 document.getElementById("accountModalTitle").textContent = tx("Conectar {casa}", { casa: nome });
 document.getElementById("accountModalSub").textContent = tx("A chave de API fica criptografada no Betty.");
 fields.innerHTML = `
-${predict ? '<label for="novaCasaWallet">' + tx("Endereço público da conta Predict.fun") + '</label><input id="novaCasaWallet" placeholder="0x..." autocomplete="off" spellcheck="false">' : ''}
+${extras}
 <label for="novaCasaApiKey">${tx("Chave de API")}</label><input id="novaCasaApiKey" type="password" autocomplete="off">
-<div class="connection-note">${predict
-? tx('Use o endereço da carteira da própria conta Predict.fun e uma chave do <a href="https://developers.predict.fun/" target="_blank" rel="noopener">console de desenvolvedores</a>.')
-: tx('Use uma chave da seção Conta da SX Bet com acesso de leitura aos dados da sua conta.')}</div>`;
+<div class="connection-note">${notas[tipo] || ""}</div>`;
 document.getElementById("accountModalError").textContent = "";
 document.getElementById("accountModalSave").textContent = tx("Salvar conexão");
 modal.classList.add("show");
@@ -1193,6 +1210,7 @@ PREDICT_API_BALANCE = null;
 saldoPredictFalhou = false;
 }
 if (casa === "sxbet") SXBET_API_BALANCE = null;
+if (CASAS_SALDO_SIMPLES.includes(casa)) VARIAVEIS_SALDO[casa][1](null);
 atualizarSaldosFixos();
 casaSync[casa] = casaSyncPadrao(casa);
 syncExportAt[casa] = "";
@@ -1233,7 +1251,8 @@ try{
 if (Object.hasOwn(CASAS_NOVAS, contaModalTipo)) {
 await atualizarConexaoNovaCasa(contaModalTipo, "POST", {
 apiKey: document.getElementById("novaCasaApiKey").value.trim(),
-wallet: document.getElementById("novaCasaWallet")?.value.trim()
+wallet: document.getElementById("novaCasaWallet")?.value.trim(),
+appId: document.getElementById("novaCasaAppId")?.value.trim()
 });
 } else if(contaModalTipo==="poly"){
 const wallet=document.getElementById("modalWallet").value.trim();
@@ -1294,6 +1313,14 @@ const response = await fetch("/api/tracked/sxbet/balance", { cache: "no-store" }
 const data = await response.json().catch(() => null);
 if (!response.ok || !data?.ok || !Number.isFinite(data.balance) || !Number.isFinite(data.escrowedAmount)) {
 throw new Error(BettyI18n.tMsg(data?.error) || tx("Não foi possível consultar o saldo da SX Bet."));
+}
+return data;
+}
+async function fetchSaldoCasa(casa) {
+const response = await fetch("/api/tracked/" + casa + "/balance", { cache: "no-store" });
+const data = await response.json().catch(() => null);
+if (!response.ok || !data?.ok || !Number.isFinite(data.balance) || data.balance < 0) {
+throw new Error(BettyI18n.tMsg(data?.error) || tx("Não foi possível consultar o saldo da {casa}.", { casa: NOMES_CASAS[casa] }));
 }
 return data;
 }
@@ -1359,6 +1386,9 @@ fetch('/api/connections/'+casa+'/test',{cache:'no-store'}),
 casa==='sxbet' ? fetchSxBetSaldo().catch(error=>{
 sxBetBalanceError=error instanceof TypeError ? tx('Não foi possível consultar o saldo da SX Bet.') : BettyI18n.tMsg(error.message);
 return null;
+}) : CASAS_SALDO_SIMPLES.includes(casa) ? fetchSaldoCasa(casa).catch(error=>{
+sxBetBalanceError=error instanceof TypeError ? tx('Não foi possível consultar o saldo da {casa}.',{casa:NOMES_CASAS[casa]}) : BettyI18n.tMsg(error.message);
+return null;
 }) : null
 ]);
 const data=await response.json();
@@ -1366,7 +1396,7 @@ if (!response.ok || !data.ok) throw new Error(data.error || tx('Não foi possív
 if (casa==='predict') balance=await fetchPredictSaldo();
 if (sxBetSaldo) {
 balance=sxBetSaldo.balance;
-portfolio=sxBetSaldo.escrowedAmount;
+portfolio=sxBetSaldo.escrowedAmount ?? null;
 portfolioLabel=tx('Em garantia nas apostas');
 }
 }
@@ -1689,7 +1719,7 @@ let polyClosedEnrichmentCache = null;
 const CLOSED_REFRESH_CACHE_MS = 0;
 function chaveLedgerFechada(d) {
 const plat = (d?._platform || 'polymarket').toLowerCase();
-if (plat === 'predict' || plat === 'sxbet') return plat + '|' + String(d?.slug || d?.id || '');
+if (Object.hasOwn(CASAS_NOVAS, plat)) return plat + '|' + String(d?.slug || d?.id || '');
 if (plat === 'kalshi') {
 // O ticker é a identidade estável do mercado. Não usamos conditionId,
 // porque versões anteriores usavam prefixos diferentes para a mesma aposta.
@@ -2130,7 +2160,7 @@ return false;
 }
 function chaveSnapshot(d) {
 const plat = String(d?._platform || 'polymarket').toLowerCase();
-if (plat === 'predict' || plat === 'sxbet') return plat + '|' + String(d?.id || '');
+if (Object.hasOwn(CASAS_NOVAS, plat)) return plat + '|' + String(d?.id || '');
 if (plat === 'kalshi') {
 return 'kalshi|' + String(d?.slug || d?.ticker || d?.market_ticker || d?.conditionId || '').trim();
 }
@@ -2385,8 +2415,11 @@ const predictBalancePromise = BETTY_CONNECTIONS?.predict
 const sxBetBalancePromise = BETTY_CONNECTIONS?.sxbet
 ? cronometrar('SX Bet saldo', fetchSxBetSaldo).then(data => data.balance).catch(() => null)
 : null;
-const [polyOpenResult, kalshiOpenResult, kalshiBalanceResult, polyBalanceResult, predictBalanceResult, sxBetBalance] = await Promise.all([
-polyOpenPromise, kalshiOpenPromise, kalshiBalancePromise, polyBalancePromise, predictBalancePromise, sxBetBalancePromise
+const saldosSimplesPromise = Promise.all(CASAS_SALDO_SIMPLES.map(casa => BETTY_CONNECTIONS?.[casa]
+? cronometrar(NOMES_CASAS[casa] + ' saldo', () => fetchSaldoCasa(casa)).then(data => [casa, data.balance]).catch(() => [casa, null])
+: [casa, null]));
+const [polyOpenResult, kalshiOpenResult, kalshiBalanceResult, polyBalanceResult, predictBalanceResult, sxBetBalance, saldosSimples] = await Promise.all([
+polyOpenPromise, kalshiOpenPromise, kalshiBalancePromise, polyBalancePromise, predictBalancePromise, sxBetBalancePromise, saldosSimplesPromise
 ]);
 if (generation !== refreshGeneration) return;
 // Saldo disponível real da Polymarket: pUSD da wallet conectada na Polygon.
@@ -2408,6 +2441,9 @@ KALSHI_API_BALANCE = null;
 if (predictBalanceResult.ok) { PREDICT_API_BALANCE = predictBalanceResult.value; saldosDosDadosSalvos.delete("predict"); }
 saldoPredictFalhou = !predictBalanceResult.ok;
 if (sxBetBalance !== null || !BETTY_CONNECTIONS?.sxbet) { SXBET_API_BALANCE = sxBetBalance; saldosDosDadosSalvos.delete("sxbet"); }
+for (const [casa, valor] of saldosSimples) {
+if (valor !== null || !BETTY_CONNECTIONS?.[casa]) { VARIAVEIS_SALDO[casa][1](valor); saldosDosDadosSalvos.delete(casa); }
+}
 atualizarSaldosFixos();
 salvarSaldosLocais();
 if (generation !== refreshGeneration) return;
@@ -4202,7 +4238,7 @@ const plat = (d._platform || "polymarket").toLowerCase();
 return plat + "|" + String(d.eventSlug || d.slug || d.conditionId || tituloExibicao(d) || "").toLowerCase();
 }
 function getLucroSeVencer(d) {
-if (d._platform === "sxbet") return d._potentialProfit ?? null;
+if (semCotacao(d)) return d._potentialProfit ?? null;
 // Em mercados binários, cada share paga US$ 1 se a seleção vencer.
 // A estimativa é o retorno líquido: payout potencial menos o stake já pago.
 const stake = getStake(d);
@@ -5016,6 +5052,8 @@ const plat = casaDaAposta(d);
 const link = plat === "kalshi" ? linkKalshi(d)
 : plat === "predict" ? "https://predict.fun/" + (d._marketSlug ? "market/" + encodeURIComponent(d._marketSlug) : "")
 : plat === "sxbet" ? "https://sx.bet/"
+: plat === "cloudbet" ? "https://www.cloudbet.com/"
+: plat === "betdex" ? "https://www.betdex.com/"
 : (d.eventSlug || d.slug) ? `https://polymarket.com/event/${d.eventSlug || d.slug}` : "#";
 const casaLabel = NOMES_CASAS[plat];
 const esporteLabel = classificarAposta(d);
@@ -5045,7 +5083,7 @@ return `${grupo}
 <td class="col-mid mono" data-label="${tx('Odd')}"${plat === "predict" && d.avgPrice > 0 ? ` title="${tx("Preço médio de entrada: {preco}¢ por cota", { preco: (100 * d.avgPrice).toFixed(1).replace(".", BettyI18n.idioma === "en" ? "." : ",") })}"` : ""}>${odd}</td>
 <td class="col-mid col-stake mono" data-label="Stake">$${stake.toFixed(2)}</td>
 ${isAoVivo ? `<td class="col-profit live-profit-cell mono ${lucroClass}" data-label="Profit" title="${tx("Lucro líquido estimado se a aposta vencer")}">${lucroLabel}</td>` : ""}
-<td class="col-num pnl-cell mono ${pnlClass}" data-label="PnL">${(isAberto || isAoVivo) && d._platform === "sxbet" && d.cashPnl == null ? "—" : `${pnl >= 0 ? "+" : ""}$${pnl.toFixed(2)}`}</td>
+<td class="col-num pnl-cell mono ${pnlClass}" data-label="PnL">${(isAberto || isAoVivo) && semCotacao(d) && d.cashPnl == null ? "—" : `${pnl >= 0 ? "+" : ""}$${pnl.toFixed(2)}`}</td>
 </tr>
 `;
 }).join("");
@@ -5597,10 +5635,10 @@ Number(getOddNum(d) || 0).toFixed(4),
 stake.toFixed(4),
 d._statusExport === 'Fechada' ? pnl.toFixed(4) : '',
 d._statusExport === 'Fechada' ? roi.toFixed(4) + '%' : '',
-(d._platform === 'predict' || d._platform === 'sxbet' ? d.conditionId : d.slug || d.conditionId) || '',
+(Object.hasOwn(CASAS_NOVAS, d._platform) ? d.conditionId : d.slug || d.conditionId) || '',
 BettyAudit.isoDate(timestampExportacaoPosicao(d)), exportedAt, scopeLabel, JSON.stringify(filters),
 tx('Posição por mercado/lado; pode agregar operações'),
-tx(d._statusExport === 'Aberta' ? 'Não realizado' : d._pnlFluxo ? 'Polymarket activity completo' : ({ kalshi: 'Kalshi settlements', predict: 'Predict.fun negociações e resgates', sxbet: 'SX Bet posições liquidadas' }[casaDaAposta(d)] || 'Polymarket positions')),
+tx(d._statusExport === 'Aberta' ? 'Não realizado' : d._pnlFluxo ? 'Polymarket activity completo' : ({ kalshi: 'Kalshi settlements', predict: 'Predict.fun negociações e resgates', sxbet: 'SX Bet posições liquidadas', cloudbet: 'Cloudbet apostas liquidadas', betdex: 'BetDEX mercados liquidados' }[casaDaAposta(d)] || 'Polymarket positions')),
 d._feeCost == null ? '' : String(d._feeCost),
 d._statusExport === 'Aberta' && d.cashPnl != null ? String(d.cashPnl) : '',
 syncExportAt[casaDaAposta(d)] || '', dadosFechados.exportedAt || ''
@@ -5639,7 +5677,7 @@ botao.setAttribute("aria-label", rotuloOriginal);
 }
 // ===== Estatísticas =====
 let subAbaEstat = "site";
-const CORES_SITE = { polymarket: "#3b82f6", kalshi: "#22c55e", predict: "#c084fc", sxbet: "#fbbf24" };
+const CORES_SITE = { polymarket: "#3b82f6", kalshi: "#22c55e", predict: "#c084fc", sxbet: "#fbbf24", cloudbet: "#fb923c", betdex: "#f472b6" };
 // ===== Classificação de mercados =====
 // Toda aposta recebe exatamente uma categoria. Esportes são quebrados por
 // modalidade; o restante do livro (política, cripto, tecnologia, games...)
@@ -6124,7 +6162,7 @@ return /\s(?:vs\.?|versus|@)\s/.test(texto) || slugDeConfronto([d.slug, d.eventS
 // O assunto do contrato tem precedência sobre tags genéricas do evento pai.
 function classificarAposta(d) {
 if (!d || typeof d !== "object") return CATEGORIA_OUTROS;
-if (d._platform === "predict" || d._platform === "sxbet") return d._category || CATEGORIA_OUTROS;
+if (Object.hasOwn(CASAS_NOVAS, d._platform)) return d._category || CATEGORIA_OUTROS;
 const cache = _cacheCategoria.get(d);
 if (cache) return cache;
 const s = sinaisDaAposta(d);
@@ -7178,7 +7216,7 @@ if (/HTTP 401|Credenciais/i.test(t)) return "Credenciais recusadas.";
 if (/HTTP 409|Conecte/i.test(t)) return "Conta não conectada.";
 if (/HTTP 429/i.test(t)) return "Limite de requisições. Tente de novo em instantes.";
 if (/Failed to fetch|NetworkError|timeout|Abort/i.test(t)) return "Falha de rede ou tempo esgotado.";
-return t.slice(0, 140);
+return t.slice(0, 260);
 }
 function registrarSyncCasa(casa, patch) {
 casaSync[casa] = { ...casaSyncPadrao(casa), ...casaSync[casa], ...patch, casa };
@@ -7218,7 +7256,7 @@ const counts = connected ? tx((s.openCount || 0) === 1 ? "{n} aberta" : "{n} abe
 return `<div class="sync-house">
 <div class="name"><span class="status-dot ${state === "ok" ? "" : state === "error" ? "err" : ["stale", "syncing", "partial"].includes(state) ? "warn" : "off"}"></span>${nome} · ${rotuloEstadoSync(state)}</div>
 <div class="meta">${tx("Último sync bem-sucedido: {hora}", { hora: fmtHoraSync(s.lastOk) })}<br>${counts}${s.state === "stale" ? "<br>" + tx("Exibindo dados anteriores.") : ""}</div>
-${s.lastError ? `<div class="err">${escapeHtml(BettyI18n.tMsg(s.lastError))}</div>` : ""}
+${s.lastError ? `<div class="err">${escapeHtml(BettyI18n.tRotulo(s.lastError))}</div>` : ""}
 </div>`;
 }).join("");
 }
@@ -7260,7 +7298,8 @@ const falhas = casasConectadas().filter(c => casaSync[c]?.state === "error" || c
 const nomes = falhas.map(c => NOMES_CASAS[c]).join(", ");
 const ts = Math.max(...casasConectadas().map(c => Number(casaSync[c]?.lastOk) || 0));
 const anteriores = falhas.length ? `${tx("<strong>Dados desatualizados.</strong> A última atualização de {casas} falhou.", { casas: escapeHtml(nomes) })} ${ts ? tx("Última confirmação em {hora}.", { hora: fmtHoraSync(ts) }) : ""}` : "";
-text.innerHTML = [anteriores, ...avisos.map(aviso => escapeHtml(BettyI18n.tMsg(aviso)))].filter(Boolean).join(" ");
+const motivos = falhas.filter(c => casaSync[c]?.lastError).map(c => escapeHtml(NOMES_CASAS[c] + ": " + BettyI18n.tRotulo(casaSync[c].lastError)));
+text.innerHTML = [anteriores, ...motivos, ...avisos.map(aviso => escapeHtml(BettyI18n.tRotulo(aviso)))].filter(Boolean).join(" ");
 banner.classList.add("show");
 }
 function atualizarStatusOnline(ok) {
@@ -7511,7 +7550,7 @@ function kpisVazios(texto) {
     `<div class="fx kpi-vazio"><div class="k">${tx(k)}</div><div class="v2">—</div>${i ? "" : `<div class="sm mu">${escapeHtml(tx(texto))}</div>`}</div>`).join("");
 }
 function saldoPorCasa() {
-  return { polymarket: POLY_API_BALANCE, kalshi: KALSHI_API_BALANCE, predict: PREDICT_API_BALANCE, sxbet: SXBET_API_BALANCE };
+  return { polymarket: POLY_API_BALANCE, kalshi: KALSHI_API_BALANCE, predict: PREDICT_API_BALANCE, sxbet: SXBET_API_BALANCE, cloudbet: CLOUDBET_API_BALANCE, betdex: BETDEX_API_BALANCE };
 }
 // Texto do patrimônio: "—" quando nenhuma casa conectada informa saldo.
 function textoPatrimonio(d) {
@@ -7580,8 +7619,8 @@ function abrirCasaNaVisao(casa) {
 function pintarKpisVisao(d) {
   const el = document.getElementById("stats");
   if (!el) return;
-  const soSxBet = d.abertosF.length && !d.abertosF.some(a => a._platform !== "sxbet");
-  const comCotacao = d.abertosF.filter(a => a._platform !== "sxbet").length;
+  const soSxBet = d.abertosF.length && d.abertosF.every(semCotacao);
+  const comCotacao = d.abertosF.filter(a => !semCotacao(a)).length;
   // Faixa: os quatro números calculados aqui; taxa de acerto e odd média
   // são células fixas do HTML, preenchidas por renderizarStats.
   el.innerHTML = `
@@ -7592,7 +7631,10 @@ function pintarKpisVisao(d) {
   const texto = (id, valor) => { const alvo = document.getElementById(id); if (alvo) alvo.textContent = valor; };
   texto("visaoFechadas", tx("{n} apostas fechadas no total", { n: d.nFechadas.toLocaleString("en-US") }));
   texto("visaoCotacao", d.abertosF.length ? tx("{n} de {total}", { n: comCotacao, total: d.abertosF.length }) : "—");
-  texto("visaoCotacaoNota", BETTY_CONNECTIONS?.sxbet ? tx("A SX Bet informa só a exposição, sem valor a mercado") : tx("Valor a mercado das posições abertas"));
+  const casasSemCotacao = [...CASAS_SEM_COTACAO].filter(casa => BETTY_CONNECTIONS?.[casa]);
+  texto("visaoCotacaoNota", casasSemCotacao.length === 1 && casasSemCotacao[0] === "sxbet" ? tx("A SX Bet informa só a exposição, sem valor a mercado")
+    : casasSemCotacao.length ? tx("{casas} informam só a exposição, sem valor a mercado", { casas: casasSemCotacao.map(casa => NOMES_CASAS[casa]).join(", ") })
+    : tx("Valor a mercado das posições abertas"));
 }
 // Coluna "Risco": exposição por casa, maior posição e drawdown, uma linha cada.
 function pintarDestaquesVisao(d) {
@@ -7678,7 +7720,7 @@ function agruparAbertasPorCasa(lista) {
     const g = gruposAbertasAtuais.get(casa) || { n: 0, stake: 0, pnl: 0, semCotacao: 0 };
     g.n += 1;
     g.stake += getStake(d);
-    if (d._platform === "sxbet" && d.cashPnl == null) g.semCotacao += 1;
+    if (semCotacao(d) && d.cashPnl == null) g.semCotacao += 1;
     else g.pnl += getPnl(d);
     gruposAbertasAtuais.set(casa, g);
   }

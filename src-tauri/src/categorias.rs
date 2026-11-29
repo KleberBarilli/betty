@@ -359,7 +359,7 @@ pub fn classificar(d: &Value) -> Result<Value, Excecao> {
         return Ok(Value::String(OUTROS.into()));
     }
     let casa = d.get("_platform").and_then(Value::as_str);
-    if matches!(casa, Some("predict" | "sxbet")) {
+    if casa.is_some_and(crate::tracked::casa_valida) {
         return Ok(d.get("_category").filter(|c| js::truthy(Some(c))).cloned().unwrap_or_else(|| Value::String(OUTROS.into())));
     }
     let s = sinais_da_aposta(d)?;

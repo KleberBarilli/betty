@@ -8,9 +8,11 @@
 mod api;
 mod atualizacao;
 mod audit;
+mod betdex;
 mod breakdown;
 #[allow(dead_code)] // ainda não usada pelas rotas: primeira peça da sincronização no Rust
 mod categorias;
+mod cloudbet;
 mod crypto;
 mod db;
 mod download;

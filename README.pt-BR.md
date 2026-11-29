@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  Posições, histórico e estatísticas da Polymarket, Kalshi, Predict.fun e SX Bet em um só app para Windows.
+  Posições, histórico e estatísticas da Polymarket, Kalshi, Predict.fun, SX Bet, Cloudbet e BetDEX em um só app para Windows.
 </p>
 
 <p align="center">
