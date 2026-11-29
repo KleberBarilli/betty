@@ -19,14 +19,18 @@ Como funciona:
   `RegExp` no fim do arquivo. Várias frases numa mensagem são separadas por
   ` — ` (o `tRotulo` traduz cada uma).
 - Títulos e seleções de apostas montados pelo backend: trechos em pt-BR
-  ("Empate", "Múltipla (2)", "(contra)", "Evento 123"…) são gravados assim e
+  ("Empate", "Múltipla (2)", "Evento 123"…) são gravados assim e
   traduzidos só na exibição pela tabela `TRECHOS` em `ui/i18n.js`
   (`tTitulo`). **Todo trecho novo em pt-BR que o backend coloca num título ou
-  seleção precisa de uma linha em `TRECHOS`.** Use marcadores sem ambiguidade
-  com nomes de times (ex.: "Time (contra)", não "Contra Time", porque existe
-  "Contra Costa").
+  seleção precisa de uma linha em `TRECHOS`.** A regex não pode pegar nome de
+  time por engano (existe "Contra Costa", por exemplo).
 - Termos que já vêm em inglês das casas (nomes de times, "Over", "Under",
   nomes de mercado) ficam como vieram.
+- Jargão de apostas usado igual nos dois idiomas fica no original e não se
+  traduz nem se inventa equivalente: aposta contra numa exchange é **"Lay"**,
+  sempre na frente da aposta inteira, em qualquer casa que tenha isso
+  ("Lay Atletico Mineiro MG", "Lay Goal Handicap: RCD Mallorca +0.0"), nunca
+  "Contra" nem "Against".
 
 Antes de terminar qualquer mudança visível, confira os dois idiomas: troque
 para inglês em Configurações (ou rode `tTitulo`/`tMsg` com `idioma = 'en'`) e

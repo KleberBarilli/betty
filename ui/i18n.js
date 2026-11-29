@@ -76,7 +76,6 @@
   const TRECHOS = [
     [/^Posição$/g, 'Position'],
     // Cloudbet, BetDEX e SX Bet (gravados em português pelo backend).
-    [/ \(contra\)/g, ' (against)'],
     [palavra('Múltipla(?= \\(\\d+\\))'), 'Parlay'],
     [palavra('Evento(?= \\d)'), 'Event'],
     [palavra('Mercado BetDEX'), 'BetDEX market'],

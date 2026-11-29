@@ -211,11 +211,11 @@ impl Contexto<'_> {
         let cat = sub.map(|s| ref_id(s.get("category"))).and_then(|id| self.doc("categories", &id));
         // "Goal Handicap +0.0 +0.0": a linha já vem na seleção ("RCD Mallorca +0.0").
         let nome_mercado = sem_linhas_no_fim(&texto(mercado.and_then(|m| m.get("name"))));
-        // Marcador sem ambiguidade com nomes de time ("Contra Costa"); a tela
-        // em inglês mostra "(against)" (`TRECHOS` do i18n.js).
-        let lado = if contra { format!("{saida} (contra)") } else { saida.to_string() };
         let direto = ["", "match odds", "full time result", "moneyline", "winner", "match winner", "to win"].contains(&nome_mercado.to_lowercase().as_str());
-        let selecao = if direto { lado } else { format!("{nome_mercado}: {lado}") };
+        let aposta = if direto { saida.to_string() } else { format!("{nome_mercado}: {saida}") };
+        // "Lay" é o termo de exchange nos dois idiomas (não passa pela
+        // tradução) e vai na frente da aposta inteira.
+        let selecao = if contra { format!("Lay {aposta}") } else { aposta };
         let jogo = texto(evento.and_then(|e| e.get("name"))).trim().to_string();
         let jogo = if jogo.is_empty() { "Mercado BetDEX".to_string() } else { jogo };
         let nomes = [sub, cat, grupo].map(|d| texto(d.and_then(|d| d.get("name"))));
@@ -522,7 +522,7 @@ mod tests {
         let ctx = Contexto { docs: &docs };
         let (jogo, sel, cat, inicio) = ctx.descrever("m1", "Over 2.5", true);
         assert_eq!(jogo, "Arsenal v Chelsea");
-        assert_eq!(sel, "Total Goals Over/Under: Over 2.5 (contra)");
+        assert_eq!(sel, "Lay Total Goals Over/Under: Over 2.5");
         assert_eq!(sem_linhas_no_fim("Goal Handicap +0.0 +0.0"), "Goal Handicap");
         assert_eq!(sem_linhas_no_fim("Match Odds"), "Match Odds");
         assert_eq!(cat, "Futebol");
