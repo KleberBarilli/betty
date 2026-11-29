@@ -900,6 +900,18 @@ fn nomes(c: Option<&Value>) -> [String; 3] {
     ]
 }
 
+/// Algum dos nomes é o mesmo time que `alvo`: igual, ou um contém o outro em
+/// palavras inteiras ("tennessee titans" e "titans").
+fn parecido(nomes: &[String; 3], alvo: &str) -> bool {
+    let palavras = |s: &str| s.split_whitespace().map(str::to_string).collect::<Vec<_>>();
+    let contem = |a: &[String], b: &[String]| !b.is_empty() && a.windows(b.len()).any(|w| w == b);
+    let alvo_p = palavras(alvo);
+    nomes.iter().filter(|n| !n.is_empty()).any(|n| {
+        let p = palavras(n);
+        n == alvo || contem(&p, &alvo_p) || contem(&alvo_p, &p)
+    })
+}
+
 /// `predictHandicap()`.
 fn predict_handicap(m: &Value, o: &Value, periodo: &str) -> String {
     let tipo = texto(m.get("marketType"));
@@ -929,15 +941,23 @@ fn predict_handicap(m: &Value, o: &Value, periodo: &str) -> String {
         return junta(&[prefixo, &spread[1], periodo, &spread[2], if SO_NAO.is_match(&lado) { "No" } else { "" }]);
     }
     let meus = nomes(Some(o));
-    let linha: Option<f64> = if meus.contains(&alvo1) {
+    let linha: Option<f64> = if parecido(&meus, &alvo1) {
         Some(num_texto(&spread[2]))
     } else if let (Some(t3), Some(l4)) = (spread.get(3), spread.get(4)) {
-        meus.contains(&t3.as_str().trim().to_lowercase()).then(|| num_texto(l4.as_str()))
+        parecido(&meus, &t3.as_str().trim().to_lowercase()).then(|| num_texto(l4.as_str()))
     } else {
         let resultados: &[Value] = m.get("outcomes").and_then(Value::as_array).map_or(&[], |a| a.as_slice());
-        let com_alvo = resultados.iter().filter(|c| nomes(Some(c)).contains(&alvo1)).count();
+        let com_alvo = resultados.iter().filter(|c| parecido(&nomes(Some(c)), &alvo1)).count();
         let mesmo = resultados.iter().any(|c| mesmo_valor(c.get("indexSet"), o.get("indexSet")));
-        (resultados.len() == 2 && com_alvo == 1 && mesmo).then(|| -num_texto(&spread[2]))
+        // Spread de dois lados: quem não é o time da pergunta leva a linha
+        // invertida ("Spread: Titans (-1.5)" apostando no Jaguars = Jaguars
+        // +1.5). Vale também quando a lista chama os times por sigla
+        // (TEN/JAX): basta o nosso lado ter nome completo, diferente do time
+        // da pergunta, e não ser empate.
+        let dois_lados = resultados.len() == 2 && mesmo;
+        let por_nome = com_alvo == 1 || (com_alvo == 0 && !AG_APELIDO.is_match(&lado) && !PS_EMPATE.is_match(&lado));
+        ((dois_lados && por_nome) || (resultados.is_empty() && !AG_APELIDO.is_match(&lado) && !PS_EMPATE.is_match(&lado)))
+            .then(|| -num_texto(&spread[2]))
     };
     let Some(n) = linha else { return String::new() };
     let numero = format!("{}{}", if n > 0.0 { "+" } else { "" }, n_texto(n));
@@ -2045,6 +2065,21 @@ mod tests {
         // Venda maior que a posição: não concilia.
         g.preenchimentos.insert("c".into(), p("c", false, 1_700_000_150_000.0, 0.5, 20.0));
         assert!(conciliar(&g, None, Some(1_700_000_200_000.0)).unwrap().is_none());
+    }
+
+    #[test]
+    fn spread_do_outro_lado() {
+        let m = |outcomes: Value| json!({ "marketType": "SPORTS_SPREADS", "question": "Spread: Titans (-1.5)", "outcomes": outcomes });
+        let siglas = json!([{ "indexSet": 1, "name": "TEN" }, { "indexSet": 2, "name": "JAX" }]);
+        assert_eq!(predict_handicap(&m(siglas.clone()), &json!({ "indexSet": 2, "name": "Jaguars" }), ""), "Jaguars +1.5");
+        assert_eq!(predict_handicap(&m(siglas.clone()), &json!({ "indexSet": 1, "name": "Titans" }), ""), "Titans -1.5");
+        assert_eq!(predict_handicap(&m(siglas.clone()), &json!({ "indexSet": 1, "name": "Tennessee Titans" }), ""), "Tennessee Titans -1.5");
+        // Só a sigla: não dá para saber o lado.
+        assert_eq!(predict_handicap(&m(siglas), &json!({ "indexSet": 2, "name": "JAX" }), ""), "");
+        assert_eq!(predict_handicap(&m(json!([])), &json!({ "indexSet": 2, "name": "Jaguars" }), ""), "Jaguars +1.5");
+        // Três resultados (com empate): não inverte por conta própria.
+        let tres = json!([{ "indexSet": 1, "name": "TEN" }, { "indexSet": 2, "name": "Draw" }, { "indexSet": 4, "name": "JAX" }]);
+        assert_eq!(predict_handicap(&m(tres), &json!({ "indexSet": 4, "name": "Jaguars" }), ""), "");
     }
 
     /// Compara `predictSelection`/`predictCategory` com o JS original
