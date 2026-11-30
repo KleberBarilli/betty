@@ -1475,7 +1475,8 @@ fecharExportPopup();
 const viewAnterior = viewAtual;
 if (viewAtual === 'estatisticas' && view !== 'estatisticas') {
 subAbaEstat = 'site';
-document.querySelectorAll('.stat-subtab').forEach(button => button.classList.toggle('active',button.dataset.sub === 'site'));
+document.querySelectorAll('.est-abas [data-sub]').forEach(button => { const on = button.dataset.sub === 'site'; button.classList.toggle('on', on); button.setAttribute('aria-selected', String(on)); });
+fecharFiltroEstat();
 }
 viewAtual = view;
 const renderToken = ++trocaViewRenderToken;
@@ -5578,7 +5579,7 @@ const exportedAt = new Date().toISOString();
 const scopeLabel = tx({ all: 'Todo o histórico carregado; inclui manuais e antigas', periods: 'Períodos por casa; abertas sem filtro de período', stats: 'Somente fechadas; mesmos filtros das estatísticas' }[scope]);
 const filters = scope === 'all' ? {} : {
 periodosPorCasa: PERIODO_FECHADAS_CONFIGURADO,
-...(scope === 'stats' ? { casa: filtroCasaEstat, categoria: filtroEsporteEstat, oddsRange: filtroOddsEstat, inicio: dataInicioEstat, fim: dataFimEstat } : {})
+...(scope === 'stats' ? { casas: selecaoEstat.casa, categorias: selecaoEstat.categoria, mercados: selecaoEstat.mercado, oddsRanges: selecaoEstat.odds, inicio: dataInicioEstat, fim: dataFimEstat } : {})
 };
 const apostasAbertas = (scope === 'stats' ? [] : (abertos || [])).map((d, i) => ({
 ...d,
@@ -5593,8 +5594,7 @@ const dadosFechados = await respostaFechadas.json();
 if (!dadosFechados?.ok || !Array.isArray(dadosFechados.fechados)) throw new Error('exportação do histórico inválida');
 const selecionadas = BettyAudit.selectExport({ open: [], closed: dadosFechados.fechados, scope,
 housePeriod: apostaNoPeriodoFechadasConfigurado,
-statsFilter: d => (filtroEsporteEstat === 'todos' || classificarAposta(d) === filtroEsporteEstat) &&
-(filtroCasaEstat === 'todas' || casaDaAposta(d) === filtroCasaEstat) && correspondePeriodoEstat(d) && correspondeOddsEstat(d)
+statsFilter: correspondeFiltrosEstat
 });
 const apostasFechadas = selecionadas.closed.map((d, i) => ({
 ...d,
@@ -5718,9 +5718,17 @@ const CATEGORIA_OUTROS = "Outros";
 const ESPORTE_GENERICO = "Outros Esportes";
 function corDaCategoria(nome) { return CORES_CATEGORIA[nome] || "#6b7280"; }
 function ehCategoriaEsporte(nome) { return CATEGORIAS_ESPORTE.includes(nome); }
-let filtroEsporteEstat = "todos";
-let filtroCasaEstat = "todas";
-let filtroOddsEstat = "todas";
+// Filtros das Estatísticas. Casa, categoria, tipo de mercado e faixa de odds
+// aceitam várias opções; lista vazia é "todas". O backend recebe as opções
+// separadas por vírgula e devolve em `facetas` quantas apostas cada opção tem
+// com os demais filtros aplicados.
+const FILTROS_ESTAT = {
+casa: { param: "platform", rotulo: "Casas", todas: "Todas", vazio: "todas" },
+categoria: { param: "category", rotulo: "Categorias", todas: "Todas", vazio: "todos" },
+mercado: { param: "market", rotulo: "Mercados", todas: "Todos", vazio: "" },
+odds: { param: "oddsRange", rotulo: "Odds", todas: "Todas", vazio: "todas" }
+};
+const selecaoEstat = { casa: [], categoria: [], mercado: [], odds: [] };
 let atalhoPeriodoEstat = "tudo";
 let dataInicioEstat = "";
 let dataFimEstat = "";
@@ -5729,8 +5737,15 @@ let periodoEstatCarregadoPara = null;
 let calendarioPeriodoEstatMes = new Date();
 let calendarioPeriodoEstatAberto = false;
 let campoCalendarioPeriodoEstat = "start";
+let filtroEstatAberto = null;
+const buscaFiltroEstat = {};
 
 function chavePeriodoEstat() { return STATS_PERIOD_STORAGE_PREFIX + (BETTY_USER?.id || "local"); }
+function listaSalvaEstat(lista, unico, valido) {
+// Versões anteriores guardavam um valor só ("kalshi", "todas").
+const origem = Array.isArray(lista) ? lista : (typeof unico === "string" && unico ? [unico] : []);
+return [...new Set(origem.filter(v => typeof v === "string" && valido(v)))];
+}
 function carregarPeriodoEstatisticas() {
 const chave = chavePeriodoEstat();
 if (periodoEstatCarregadoPara === chave) return;
@@ -5739,18 +5754,18 @@ try {
 const salvo = JSON.parse(localStorage.getItem(chave) || "null");
 dataInicioEstat = /^\d{4}-\d{2}-\d{2}$/.test(salvo?.inicio || "") ? salvo.inicio : "";
 dataFimEstat = /^\d{4}-\d{2}-\d{2}$/.test(salvo?.fim || "") ? salvo.fim : "";
-filtroCasaEstat = CASAS_STAKE.includes(salvo?.casa) ? salvo.casa : "todas";
-filtroOddsEstat = BettyOddsRanges.get(salvo?.oddsRange) ? salvo.oddsRange : "todas";
-filtroEsporteEstat = typeof salvo?.categoria === "string" && salvo.categoria ? salvo.categoria : "todos";
+selecaoEstat.casa = listaSalvaEstat(salvo?.casas, salvo?.casa, v => CASAS_STAKE.includes(v));
+selecaoEstat.categoria = listaSalvaEstat(salvo?.categorias, salvo?.categoria, v => v !== "todos");
+selecaoEstat.mercado = listaSalvaEstat(salvo?.mercados, null, v => BettyMarketBreakdown.MARKET_TYPES.includes(v));
+selecaoEstat.odds = listaSalvaEstat(salvo?.odds, salvo?.oddsRange, v => Boolean(BettyOddsRanges.get(v)));
 atalhoPeriodoEstat = salvo?.atalho || inferirAtalhoPeriodoEstat();
 } catch (_) { dataInicioEstat = ""; dataFimEstat = ""; }
 }
 function salvarPeriodoEstatisticas() {
 try {
-const chave = chavePeriodoEstat();
-localStorage.setItem(chave, JSON.stringify({
-inicio: dataInicioEstat, fim: dataFimEstat, casa: filtroCasaEstat,
-categoria: filtroEsporteEstat, oddsRange: filtroOddsEstat, atalho: atalhoPeriodoEstat
+localStorage.setItem(chavePeriodoEstat(), JSON.stringify({
+inicio: dataInicioEstat, fim: dataFimEstat, atalho: atalhoPeriodoEstat,
+casas: selecaoEstat.casa, categorias: selecaoEstat.categoria, mercados: selecaoEstat.mercado, odds: selecaoEstat.odds
 }));
 } catch (_) {}
 }
@@ -5762,6 +5777,7 @@ if (dataInicioEstat === ymdOffset(-6) && dataFimEstat === hoje) return "7";
 if (dataInicioEstat === ymdOffset(-29) && dataFimEstat === hoje) return "30";
 const mesAtual = hoje.slice(0, 7);
 if (dataInicioEstat === mesAtual + "-01" && dataFimEstat === hoje) return "mes";
+if (dataInicioEstat === primeiroDiaMes(-1) && dataFimEstat === ultimoDiaMes(-1)) return "mesant";
 if (dataInicioEstat === hoje.slice(0, 4) + "-01-01" && dataFimEstat === hoje) return "ano";
 return "custom";
 }
@@ -5777,6 +5793,7 @@ const [y, m] = ini.split("-").map(Number);
 const dt = new Date(Date.UTC(y, m, 0));
 return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
 }
+const ATALHOS_PERIODO_ESTAT = [["tudo", "Tudo"], ["hoje", "Hoje"], ["7", "7 dias"], ["30", "30 dias"], ["mes", "Mês atual"], ["mesant", "Mês anterior"], ["ano", "Ano atual"]];
 function aplicarAtalhoPeriodoEstat(atalho) {
 atalhoPeriodoEstat = atalho;
 const hoje = ymdBrasil(new Date());
@@ -5794,66 +5811,221 @@ renderEstatisticas();
 if (typeof desenharGrafico === "function") desenharGrafico();
 }
 function selecionarAtalhoPeriodoEstat(atalho) {
-if (atalho !== "custom") { aplicarAtalhoPeriodoEstat(atalho); return; }
-atalhoPeriodoEstat = "custom";
-salvarPeriodoEstatisticas();
-sincronizarPeriodoEstatisticas();
-renderEstatisticas();
-if (typeof desenharGrafico === "function") desenharGrafico();
+aplicarAtalhoPeriodoEstat(atalho);
 }
-function alterarFiltroCasaEstat(valor) {
-filtroCasaEstat = valor || "todas";
+function rotuloPeriodoEstat() {
+const rotulos = Object.fromEntries(ATALHOS_PERIODO_ESTAT);
+if (atalhoPeriodoEstat !== "custom" && rotulos[atalhoPeriodoEstat]) return tx(rotulos[atalhoPeriodoEstat]);
+if (!dataInicioEstat && !dataFimEstat) return tx("Tudo");
+return (BettyI18n.dataYmd(dataInicioEstat) || "…") + " – " + (BettyI18n.dataYmd(dataFimEstat) || "…");
+}
+
+// ---- Opções de cada filtro ----
+function facetaEstat(nome) {
+const lista = resumoEstatDb?.facetas?.[{ casa: "casas", categoria: "categorias", mercado: "mercados", odds: "odds" }[nome]];
+return Array.isArray(lista) ? new Map(lista.map(r => [String(r.chave), { total: Number(r.total) || 0, lucro: Number(r.lucroD) || 0 }])) : null;
+}
+// [{valor, rotulo, icone, grupo}] na ordem de exibição. Opções sem apostas
+// continuam listadas quando já estão selecionadas, para poderem ser desmarcadas.
+function opcoesFiltroEstat(nome) {
+const faceta = facetaEstat(nome);
+const sel = new Set(selecaoEstat[nome]);
+const presente = v => sel.has(v) || !faceta || faceta.has(v);
+if (nome === "casa") {
+return CASAS_STAKE.filter(c => BETTY_CONNECTIONS?.[c] || faceta?.has(c) || sel.has(c))
+.map(c => ({ valor: c, rotulo: NOMES_CASAS[c], icone: `<img class="casa-logo" src="/assets/platforms/${c}.png" alt="">` }));
+}
+if (nome === "categoria") {
+const conhecidas = ORDEM_CATEGORIA.filter(presente);
+const extras = [...(faceta?.keys() || []), ...sel].filter(c => !ORDEM_CATEGORIA.includes(c));
+return [...conhecidas, ...new Set(extras)].map(c => ({ valor: c, rotulo: tx(c), icone: iconeCategoria(c), grupo: ehCategoriaEsporte(c) ? "Esportes" : "Outros temas" }));
+}
+if (nome === "mercado") {
+return BettyMarketBreakdown.MARKET_TYPES.filter(presente).map(t => ({ valor: t, rotulo: tx(t) }));
+}
+return BettyOddsRanges.ranges.map(r => ({ valor: r.id, rotulo: BettyI18n.tRotulo(r.label) }));
+}
+function rotuloSelecaoEstat(nome) {
+const cfg = FILTROS_ESTAT[nome];
+const sel = selecaoEstat[nome];
+if (!sel.length) return tx(cfg.todas);
+const opcoes = opcoesFiltroEstat(nome);
+const rotulo = v => opcoes.find(o => o.valor === v)?.rotulo || tx(v);
+if (sel.length <= 2) return sel.map(rotulo).join(", ");
+const fora = opcoes.filter(o => !sel.includes(o.valor));
+if (fora.length && fora.length <= 2 && nome !== "odds") return tx("Exceto {lista}", { lista: fora.map(o => o.rotulo).join(", ") });
+return tx("{n} selecionadas", { n: sel.length });
+}
+function filtrosEstatAtivos() {
+return Boolean(selecaoEstat.casa.length || selecaoEstat.categoria.length || selecaoEstat.mercado.length || selecaoEstat.odds.length || dataInicioEstat || dataFimEstat);
+}
+function atualizarBotoesFiltroEstat() {
+for (const nome of [...Object.keys(FILTROS_ESTAT), "periodo"]) {
+const valor = document.getElementById("estValor-" + nome);
+const botao = document.getElementById("estBtn-" + nome);
+const ativo = nome === "periodo" ? Boolean(dataInicioEstat || dataFimEstat) : selecaoEstat[nome].length > 0;
+if (valor) valor.textContent = nome === "periodo" ? rotuloPeriodoEstat() : rotuloSelecaoEstat(nome);
+if (botao) botao.classList.toggle("ativo", ativo);
+}
+const limpar = document.getElementById("estLimparFiltros");
+if (limpar) limpar.hidden = !filtrosEstatAtivos();
+document.querySelectorAll(".est-unidade button").forEach(b => {
+const on = b.dataset.unidade === unidadeEstat;
+b.classList.toggle("on", on);
+b.setAttribute("aria-pressed", String(on));
+});
+if (filtroEstatAberto) renderPopFiltroEstat(filtroEstatAberto);
+}
+function aplicarSelecaoEstat(nome, valores) {
+const todas = opcoesFiltroEstat(nome).map(o => o.valor);
+let lista = [...new Set(valores)];
+// Marcar todas as opções é o mesmo que não filtrar.
+if (lista.length && todas.length && todas.every(v => lista.includes(v)) && lista.every(v => todas.includes(v))) lista = [];
+selecaoEstat[nome] = lista;
 salvarPeriodoEstatisticas();
+atualizarBotoesFiltroEstat();
 renderEstatisticas();
 }
-function alterarFiltroOddsEstat(valor) {
-filtroOddsEstat = BettyOddsRanges.get(valor) ? valor : "todas";
-salvarPeriodoEstatisticas();
-renderEstatisticas();
+function marcarOpcaoEstat(nome, el) {
+const valor = el?.value;
+if (!FILTROS_ESTAT[nome] || valor == null) return;
+const base = selecaoEstat[nome].length ? selecaoEstat[nome] : opcoesFiltroEstat(nome).map(o => o.valor);
+aplicarSelecaoEstat(nome, el.checked ? [...base, valor] : base.filter(v => v !== valor));
+}
+function marcarTodasEstat(nome) {
+if (!FILTROS_ESTAT[nome]) return;
+aplicarSelecaoEstat(nome, []);
+}
+function somenteOpcaoEstat(nome, el) {
+const valor = el?.dataset?.valor;
+if (!FILTROS_ESTAT[nome] || valor == null) return;
+const sel = selecaoEstat[nome];
+aplicarSelecaoEstat(nome, sel.length === 1 && sel[0] === valor ? [] : [valor]);
+}
+// Atalho das tabelas: clicar numa linha filtra só por ela; clicar de novo volta a todas.
+function filtrarSomenteEstat(nome, el) {
+somenteOpcaoEstat(nome, el);
+}
+function limparFiltrosEstat() {
+for (const nome of Object.keys(FILTROS_ESTAT)) selecaoEstat[nome] = [];
+aplicarAtalhoPeriodoEstat("tudo");
+atualizarBotoesFiltroEstat();
+}
+function buscarOpcaoEstat(nome, el) {
+buscaFiltroEstat[nome] = el?.value || "";
+const termo = buscaFiltroEstat[nome].trim().toLowerCase();
+document.querySelectorAll(`#estPop-${nome} .est-op-linha`).forEach(linha => {
+linha.hidden = Boolean(termo) && !linha.dataset.busca.includes(termo);
+});
+}
+function renderPopFiltroEstat(nome) {
+const pop = document.getElementById("estPop-" + nome);
+if (!pop) return;
+if (nome === "periodo") {
+const atalhos = document.getElementById("estAtalhosPeriodo");
+if (atalhos) atalhos.innerHTML = ATALHOS_PERIODO_ESTAT.map(([id, rotulo]) =>
+`<button type="button" class="est-atalho${atalhoPeriodoEstat === id ? " on" : ""}" data-on-click="selecionarAtalhoPeriodoEstat('${id}')">${escapeHtml(tx(rotulo))}</button>`).join("");
+return;
+}
+const opcoes = opcoesFiltroEstat(nome);
+const faceta = facetaEstat(nome);
+const sel = selecaoEstat[nome];
+const marcada = v => !sel.length || sel.includes(v);
+const fmtN = n => Number(n || 0).toLocaleString(BettyI18n.locale);
+const lista = pop.querySelector(".est-opcoes");
+const rolagem = lista ? lista.scrollTop : 0;
+// O painel é redesenhado a cada mudança: devolve o foco ao mesmo controle.
+const ativo = pop.contains(document.activeElement) ? document.activeElement : null;
+const focoAntes = ativo ? { so: ativo.matches(".est-so"), valor: ativo.value ?? "", dado: ativo.dataset?.valor ?? "", busca: ativo.type === "search" } : null;
+const busca = opcoes.length > 8 && nome !== "odds" ? `<div class="est-busca"><input type="search" placeholder="${escapeHtml(tx("Buscar"))}" aria-label="${escapeHtml(tx("Buscar"))}" value="${escapeHtml(buscaFiltroEstat[nome] || "")}" data-on-input="buscarOpcaoEstat('${nome}', this)"></div>` : "";
+let grupoAtual = null;
+const linhas = opcoes.map(o => {
+const n = faceta ? (faceta.get(o.valor)?.total || 0) : null;
+const cab = o.grupo && o.grupo !== grupoAtual ? `<div class="est-op-grupo">${escapeHtml(tx(o.grupo))}</div>` : "";
+grupoAtual = o.grupo || grupoAtual;
+const so = sel.length === 1 && sel[0] === o.valor;
+return `${cab}<div class="est-op-linha${n === 0 ? " vazia" : ""}" data-busca="${escapeHtml(String(o.rotulo).toLowerCase())}">
+<label class="est-op"><input type="checkbox" value="${escapeHtml(o.valor)}"${marcada(o.valor) ? " checked" : ""} data-on-change="marcarOpcaoEstat('${nome}', this)">${o.icone || ""}<span class="est-op-nome">${escapeHtml(o.rotulo)}</span>${n == null ? "" : `<span class="est-op-n">${fmtN(n)}</span>`}</label>
+<button type="button" class="est-so${so ? " on" : ""}" data-valor="${escapeHtml(o.valor)}" data-on-click="somenteOpcaoEstat('${nome}', this)" title="${escapeHtml(so ? tx("Voltar a todas") : tx("Mostrar só esta"))}">${escapeHtml(so ? tx("Todas") : tx("Só"))}</button>
+</div>`;
+}).join("");
+const totalTodas = faceta ? [...faceta.values()].reduce((s, r) => s + r.total, 0) : null;
+pop.innerHTML = `${busca}<div class="est-op-linha est-op-todas"><label class="est-op"><input type="checkbox"${sel.length ? "" : " checked"} data-on-change="marcarTodasEstat('${nome}')"${sel.length ? "" : " disabled"}><span class="est-op-nome">${escapeHtml(tx(FILTROS_ESTAT[nome].todas))}</span>${totalTodas == null ? "" : `<span class="est-op-n">${fmtN(totalTodas)}</span>`}</label></div>
+<div class="est-opcoes">${linhas || `<p class="est-op-vazio">${escapeHtml(tx("Sem opções para os filtros atuais"))}</p>`}</div>
+<p class="est-pop-nota">${escapeHtml(tx("Números: apostas fechadas com os outros filtros aplicados."))}</p>`;
+const novaLista = pop.querySelector(".est-opcoes");
+if (novaLista) novaLista.scrollTop = rolagem;
+if (buscaFiltroEstat[nome]) buscarOpcaoEstat(nome, { value: buscaFiltroEstat[nome] });
+if (focoAntes) {
+const alvo = focoAntes.busca ? pop.querySelector(".est-busca input")
+: focoAntes.so ? [...pop.querySelectorAll(".est-so")].find(el => el.dataset.valor === focoAntes.dado)
+: [...pop.querySelectorAll("input[type=checkbox]")].find(el => el.value === focoAntes.valor);
+alvo?.focus({ preventScroll: true });
+}
+}
+function abrirFiltroEstat(nome, ev) {
+if (ev) ev.stopPropagation();
+if (filtroEstatAberto === nome) { fecharFiltroEstat(); return; }
+fecharFiltroEstat();
+const pop = document.getElementById("estPop-" + nome);
+const botao = document.getElementById("estBtn-" + nome);
+if (!pop || !botao) return;
+filtroEstatAberto = nome;
+renderPopFiltroEstat(nome);
+pop.hidden = false;
+botao.setAttribute("aria-expanded", "true");
+// Abre para a esquerda quando não cabe à direita do botão.
+pop.classList.remove("a-direita");
+if (botao.getBoundingClientRect().left + pop.offsetWidth > window.innerWidth - 12) pop.classList.add("a-direita");
+pop.querySelector(".est-busca input, input:not([disabled]), button")?.focus({ preventScroll: true });
+document.addEventListener("pointerdown", fecharFiltroEstatFora, true);
+document.addEventListener("keydown", teclaFiltroEstat, true);
+}
+function fecharFiltroEstat() {
+if (!filtroEstatAberto) return;
+const nome = filtroEstatAberto;
+filtroEstatAberto = null;
+const pop = document.getElementById("estPop-" + nome);
+if (pop) pop.hidden = true;
+document.getElementById("estBtn-" + nome)?.setAttribute("aria-expanded", "false");
+if (calendarioPeriodoEstatAberto) fecharCalendarioPeriodoEstat();
+document.removeEventListener("pointerdown", fecharFiltroEstatFora, true);
+document.removeEventListener("keydown", teclaFiltroEstat, true);
+}
+function fecharFiltroEstatFora(ev) {
+const caixa = document.querySelector(`.est-f[data-filtro="${filtroEstatAberto}"]`);
+const calendario = document.getElementById("statsDatePopup");
+if (caixa?.contains(ev.target) || calendario?.contains(ev.target)) return;
+fecharFiltroEstat();
+}
+function teclaFiltroEstat(ev) {
+if (ev.key !== "Escape") return;
+if (calendarioPeriodoEstatAberto) { fecharCalendarioPeriodoEstat(); return; }
+const botao = document.getElementById("estBtn-" + filtroEstatAberto);
+fecharFiltroEstat();
+botao?.focus();
 }
 function correspondeOddsEstat(d) {
-return BettyOddsRanges.matches(getOddNum(d), filtroOddsEstat);
+return !selecaoEstat.odds.length || selecaoEstat.odds.some(id => BettyOddsRanges.matches(getOddNum(d), id));
 }
-function atualizarAtalhosPeriodoUI() {
-const periodo = document.getElementById("statsPeriodSelect");
-if (periodo) periodo.value = atalhoPeriodoEstat || "tudo";
-const datas = document.querySelector(".stats-period-filter");
-const exibirDatas = (atalhoPeriodoEstat || "tudo") !== "tudo";
-if (datas) datas.hidden = !exibirDatas;
-if (!exibirDatas && calendarioPeriodoEstatAberto) fecharCalendarioPeriodoEstat();
-const casa = document.getElementById("statsHouseFilter");
-if (casa) casa.value = filtroCasaEstat || "todas";
-const odds = document.getElementById("statsOddsFilter");
-if (odds) {
-if (odds.options.length === 1) odds.innerHTML += BettyOddsRanges.ranges.map(r => `<option value="${r.id}">${escapeHtml(BettyI18n.tRotulo(r.label))}</option>`).join('');
-odds.value = filtroOddsEstat;
-}
-}
-function renderFiltrosAtivosEstat() {
-const el = document.getElementById("statsActiveFilters");
-if (!el) return;
-const chips = [];
-const rotuloAtalho = { hoje: tx("Hoje"), "7": tx("7 dias"), "30": tx("30 dias"), mes: tx("Mês atual"), mesant: tx("Mês anterior"), ano: tx("Ano atual"), tudo: tx("Tudo"), custom: tx("Período customizado") };
-if (atalhoPeriodoEstat && atalhoPeriodoEstat !== "tudo") chips.push({ k: tx("Período"), v: rotuloAtalho[atalhoPeriodoEstat] || (BettyI18n.dataYmd(dataInicioEstat) + " → " + BettyI18n.dataYmd(dataFimEstat)), limpar: () => aplicarAtalhoPeriodoEstat("tudo") });
-else if (dataInicioEstat || dataFimEstat) chips.push({ k: tx("Período"), v: (BettyI18n.dataYmd(dataInicioEstat) || "…") + " → " + (BettyI18n.dataYmd(dataFimEstat) || "…"), limpar: () => aplicarAtalhoPeriodoEstat("tudo") });
-if (filtroCasaEstat && filtroCasaEstat !== "todas") chips.push({ k: tx("Casa"), v: NOMES_CASAS[filtroCasaEstat], limpar: () => alterarFiltroCasaEstat("todas") });
-if (filtroEsporteEstat && filtroEsporteEstat !== "todos") chips.push({ k: tx("Categoria"), v: tx(filtroEsporteEstat), limpar: () => alterarFiltroEsporte("todos") });
-if (BettyOddsRanges.get(filtroOddsEstat)) chips.push({ k: "Odds", v: BettyI18n.tRotulo(BettyOddsRanges.get(filtroOddsEstat).label), limpar: () => alterarFiltroOddsEstat("todas") });
-if (!chips.length) { el.classList.remove("show"); el.innerHTML = ""; return; }
-el.classList.add("show");
-el.innerHTML = `<span>${tx("Filtros:")}</span>` + chips.map(c => `<span class="filter-chip">${escapeHtml(c.k)}: ${escapeHtml(c.v)}<button type="button" aria-label="${tx("Remover {filtro}", { filtro: escapeHtml(c.k) })}">×</button></span>`).join("");
-el.querySelectorAll("button").forEach((btn, i) => { btn.onclick = chips[i].limpar; });
+// Mesmos filtros do backend (`history.rs`), para o CSV e a leitura sem índice.
+function correspondeFiltrosEstat(d) {
+const s = selecaoEstat;
+if (s.casa.length && !s.casa.includes(casaDaAposta(d))) return false;
+const categoria = classificarAposta(d);
+if (s.categoria.length && !s.categoria.includes(categoria)) return false;
+if (!correspondeOddsEstat(d)) return false;
+if (s.mercado.length && !s.mercado.includes(BettyMarketBreakdown.marketType(BettyMarketBreakdown.describe(tituloExibicao(d), categoria)))) return false;
+return correspondePeriodoEstat(d);
 }
 function sincronizarPeriodoEstatisticas() {
 carregarPeriodoEstatisticas();
 // Atalhos relativos acompanham o calendário mesmo após reabrir o app.
-if (atalhoPeriodoEstat === "hoje" || atalhoPeriodoEstat === "ano") {
+if (["hoje", "7", "30", "mes", "mesant", "ano"].includes(atalhoPeriodoEstat)) {
 const hoje = ymdBrasil(new Date());
-dataInicioEstat = atalhoPeriodoEstat === "hoje" ? hoje : hoje.slice(0, 4) + "-01-01";
-dataFimEstat = hoje;
+const datas = { hoje: [hoje, hoje], "7": [ymdOffset(-6), hoje], "30": [ymdOffset(-29), hoje], mes: [primeiroDiaMes(0), hoje], mesant: [primeiroDiaMes(-1), ultimoDiaMes(-1)], ano: [hoje.slice(0, 4) + "-01-01", hoje] }[atalhoPeriodoEstat];
+[dataInicioEstat, dataFimEstat] = datas;
 }
-atualizarAtalhosPeriodoUI();
-renderFiltrosAtivosEstat();
 const inicio = document.getElementById("statsDateStart");
 const fim = document.getElementById("statsDateEnd");
 if (inicio) { inicio.value = dataInicioEstat; inicio.max = dataFimEstat || ""; }
@@ -5865,6 +6037,7 @@ const botao = document.getElementById(`statsDate${campo}Button`);
 if (valor) valor.textContent = texto(data);
 if (botao) botao.classList.toggle("active", Boolean(data));
 }
+atualizarBotoesFiltroEstat();
 }
 
 function toggleCalendarioPeriodoEstat(campo, ev) {
@@ -6187,21 +6360,6 @@ if (!cat) cat = CATEGORIA_OUTROS;
 _cacheCategoria.set(d, cat);
 return cat;
 }
-function atualizarFiltroEsporteUI() {
-const el = document.getElementById("statsSportFilter");
-if (!el) return;
-const fromDb = resumoEstatDbAtual()?.categorias;
-const categorias = Array.isArray(fromDb) && fromDb.length ? fromDb : [...new Set(dadosEstat().map(classificarAposta))];
-const ordered = ORDEM_CATEGORIA.filter(x => categorias.includes(x)).concat(categorias.filter(c => !ORDEM_CATEGORIA.includes(c)));
-if (filtroEsporteEstat !== "todos" && !ordered.includes(filtroEsporteEstat)) ordered.push(filtroEsporteEstat);
-el.innerHTML = '<option value="todos">' + tx("Todas") + '</option>' + ordered.map(e => `<option value="${escapeHtml(e)}">${escapeHtml(tx(e))}</option>`).join("");
-el.value = ordered.includes(filtroEsporteEstat) ? filtroEsporteEstat : "todos";
-}
-function alterarFiltroEsporte(valor) {
-filtroEsporteEstat = valor || "todos";
-salvarPeriodoEstatisticas();
-renderEstatisticas();
-}
 // FONTE ÚNICA DAS ESTATÍSTICAS:
 // exatamente o mesmo array de fechadas que alimenta a tabela de Posições.
 // Não usamos números pré-calculados, cache de estatísticas ou outra fonte.
@@ -6217,11 +6375,7 @@ return (!inicio || ymd >= inicio) && (!fim || ymd <= fim);
 }
 function listaEstatFiltrada() {
 const base = apostasFechadasNoSite();
-return base.filter(d =>
-(filtroEsporteEstat === "todos" || classificarAposta(d) === filtroEsporteEstat) &&
-(filtroCasaEstat === "todas" || casaDaAposta(d) === filtroCasaEstat) &&
-correspondePeriodoEstat(d) && correspondeOddsEstat(d)
-);
+return base.filter(correspondeFiltrosEstat);
 }
 // Base de análise: posições fechadas (é onde o resultado é conhecido de fato)
 function dadosEstat() {
@@ -6231,7 +6385,7 @@ let resumoEstatDb = null;
 let resumoEstatDbChave = "";
 let resumoEstatDbEmAndamento = null;
 function chaveResumoEstatDb() {
-return [filtroCasaEstat || "todas", filtroEsporteEstat || "todos", filtroOddsEstat || "todas", dataInicioEstat || "", dataFimEstat || "", chavePeriodoFechadasConfigurado()].join("|");
+return [selecaoEstat.casa.join(","), selecaoEstat.categoria.join(","), selecaoEstat.mercado.join(","), selecaoEstat.odds.join(","), dataInicioEstat || "", dataFimEstat || "", chavePeriodoFechadasConfigurado()].join("|");
 }
 function metricasResumoDb(raw) {
 const dados = raw || {};
@@ -6269,9 +6423,11 @@ if (incluirResumo && !pending.incluirResumo && subAbaEstat === "resumo" && chave
 return data;
 }
 const params = new URLSearchParams({
-category: filtroEsporteEstat || "todos",
-platform: filtroCasaEstat || "todas",
-oddsRange: filtroOddsEstat || "todas",
+category: selecaoEstat.categoria.join(",") || "todos",
+platform: selecaoEstat.casa.join(",") || "todas",
+oddsRange: selecaoEstat.odds.join(",") || "todas",
+...(selecaoEstat.mercado.length ? { market: selecaoEstat.mercado.join(",") } : {}),
+includeFacets: "1",
 ...(incluirMercados ? { includeMarkets: "1" } : {}),
 ...(incluirResumo ? { includeSegments: "1" } : {}),
 start: dataInicioEstat || "",
@@ -6392,14 +6548,9 @@ async function renderEstatisticas() {
 // Preserva a última leitura confirmada enquanto o histórico é sincronizado.
 if (!dadosFinanceirosConfirmados()) {
 const statsEl = document.getElementById("statsEstat");
-if (statsEl && (!statsEl.innerHTML.trim() || statsEl.textContent.includes("Carregando..."))) {
-statsEl.innerHTML = [
-[ICONS.trendUp, "Lucro Total"],
-[ICONS.percent, "ROI"],
-[ICONS.db, "Volume de Apostas"],
-[ICONS.target, "Taxa de Acerto"],
-[ICONS.trendUp, "Odd Média"]
-].map(([icon,label]) => `<div class="stat-card"><div class="stat-icon blue">${icon}</div><div class="stat-body"><div class="label">${tx(label)}</div><div class="value">—</div><div class="sub">${tx("Sincronizando histórico...")}</div></div></div>`).join("");
+if (statsEl && !statsEl.hasChildNodes()) {
+statsEl.innerHTML = ["Lucro total", "ROI", "Apostas", "Taxa de acerto", "Odd média", "Stake média"]
+.map(label => `<div class="fx"><div class="k">${tx(label)}</div><div class="v2 mu">—</div><div class="sm mu">${tx("Sincronizando histórico...")}</div></div>`).join("");
 }
 const subContent = document.getElementById("statsSubContent");
 if (subAbaEstat === "site" && subContent && !subContent.hasChildNodes()) subContent.innerHTML = renderPorSite(null, tx("Aguardando histórico"));
@@ -6407,94 +6558,123 @@ return;
 }
 const versaoHistorico = versaoLeituraHistorico();
 sincronizarPeriodoEstatisticas();
-atualizarFiltroEsporteUI();
 const chaveDb = chaveResumoEstatDb();
 const resumoDb = await carregarResumoEstatDb();
 if (!leituraHistoricoAindaAtual(versaoHistorico) || chaveDb !== chaveResumoEstatDb()) return;
+atualizarBotoesFiltroEstat();
 if (!resumoDb) {
-const statsEl = document.getElementById("statsEstat");
-if (statsEl) statsEl.innerHTML = "";
-const extra = document.getElementById("statsExtraMetrics");
-if (extra) extra.innerHTML = "";
+for (const id of ["statsEstat", "estResultado", "statsExtraMetrics", "estEvolucao"]) document.getElementById(id)?.replaceChildren();
 const subContent = document.getElementById("statsSubContent");
 if (subContent) {
 if (subAbaEstat === "site") subContent.innerHTML = renderPorSite();
-else subContent.textContent = tx("Histórico indisponível");
+else subContent.innerHTML = `<div class="estado-vazio">${tx("Histórico indisponível")}</div>`;
 }
 return;
 }
 const g = metricasResumoDb(resumoDb.total);
-const avancadas = resumoDb.avancadas;
-atualizarFiltroEsporteUI();
-renderFiltrosAtivosEstat();
-const statsEl = document.getElementById("statsEstat");
-if (statsEl) {
-statsEl.innerHTML = `
-<div class="stat-card">
-<div class="stat-icon ${g.lucro >= 0 ? 'green' : 'red'}">${ICONS.trendUp}</div>
-<div class="stat-body">
-<div class="label">${tx("Lucro Total")}</div>
-<div class="value ${g.lucro >= 0 ? 'positive' : 'negative'}">${fmtEstat(g.lucro, true)}</div>
-</div>
-</div>
-<div class="stat-card">
-<div class="stat-icon info">${ICONS.percent}</div>
-<div class="stat-body">
-<div class="label">ROI</div>
-<div class="value ${g.roi >= 0 ? 'positive' : 'negative'}">${g.roi >= 0 ? '+' : ''}${g.roi.toFixed(2)}%</div>
-</div>
-</div>
-<div class="stat-card">
-<div class="stat-icon blue">${ICONS.db}</div>
-<div class="stat-body">
-<div class="label">${tx("Volume de Apostas")}</div>
-<div class="value">${fmtEstat(g.volume, false)}</div>
-<div class="sub">${tx(g.total === 1 ? "{n} aposta" : "{n} apostas", { n: g.total })}</div>
-</div>
-</div>
-<div class="stat-card stat-card-centered-sub">
-<div class="stat-icon purple">${ICONS.target}</div>
-<div class="stat-body">
-<div class="label">${tx("Taxa de Acerto")}</div>
-<div class="value">${g.taxaAcerto.toFixed(1)}%</div>
-<div class="sub">${tx("{wins} acertadas · {losses} perdas", { wins: g.wins, losses: g.losses || 0 })}</div>
-</div>
-</div>
-<div class="stat-card">
-<div class="stat-icon info">${ICONS.trendUp}</div>
-<div class="stat-body">
-<div class="label">${tx("Odd Média")}</div>
-<div class="value">${g.oddMedia > 0 ? g.oddMedia.toFixed(2) : '—'}</div>
-</div>
-</div>
-`;
-}
-renderExtraMetricsEstat(g, avancadas);
+renderFaixaEstat(g);
+renderExtraMetricsEstat(g, resumoDb.avancadas);
+renderEvolucaoEstat(resumoDb.avancadas);
 renderSubAbaEstat();
+}
+const tomEstat = v => Number(v) > 0 ? "pos" : Number(v) < 0 ? "neg" : "";
+const fmtPctEstat = (v, sinal = true) => (sinal && v > 0 ? "+" : "") + Number(v || 0).toFixed(2) + "%";
+function renderFaixaEstat(g) {
+const el = document.getElementById("statsEstat");
+if (!el) return;
+const stakeMedia = g.total ? g.volume / g.total : 0;
+// Taxa de acerto necessária para empatar na odd média (1/odd).
+const equilibrio = g.oddMedia > 0 ? 100 / g.oddMedia : 0;
+const celulas = [
+[tx("Lucro total"), `<span class="${tomEstat(g.lucro)}">${fmtEstat(g.lucro, true)}</span>`, tx("sobre {volume} apostados", { volume: fmtEstat(g.volume, false) })],
+["ROI", `<span class="${tomEstat(g.roi)}">${fmtPctEstat(g.roi)}</span>`, ""],
+[tx("Apostas"), g.total.toLocaleString(BettyI18n.locale), tx("{wins} acertos · {losses} erros", { wins: g.wins, losses: g.losses || 0 })],
+[tx("Taxa de acerto"), g.total ? g.taxaAcerto.toFixed(1) + "%" : "—", equilibrio ? tx("Empata com {pct}% na odd média", { pct: equilibrio.toFixed(1) }) : ""],
+[tx("Odd média"), g.oddMedia > 0 ? g.oddMedia.toFixed(2) : "—", ""],
+[tx("Stake média"), g.total ? fmtEstat(stakeMedia, false) : "—", ""]
+];
+el.innerHTML = celulas.map(([k, v, sub]) => `<div class="fx"><div class="k">${k}</div><div class="v2">${v}</div>${sub ? `<div class="sm mu">${sub}</div>` : ""}</div>`).join("");
 }
 function fmtProfitFactor(v) {
 if (v == null || !Number.isFinite(Number(v))) return "∞";
 return Number(v).toFixed(2);
 }
+function linhaEstat(rotulo, valor, nota = "", classe = "") {
+return `<div class="visao-linha"><div><div>${rotulo}</div>${nota ? `<div class="sm mu">${nota}</div>` : ""}</div><span class="val ${classe}">${valor}</span></div>`;
+}
 function renderExtraMetricsEstat(g, avancadas) {
-const el = document.getElementById("statsExtraMetrics");
-if (!el) return;
 const av = avancadas || {};
 const median = unidadeEstat === "stake" ? (av.medianPnlStake ?? av.medianPnl) : av.medianPnl;
-const tom = valor => Number(valor) > 0 ? "positive" : Number(valor) < 0 ? "negative" : "";
-const items = [
-[tx("Expectativa / aposta"), fmtEstat(g.avgPnl, true), tom(g.avgPnl)],
-[tx("Mediana / aposta"), fmtEstat(median || 0, true), tom(median)],
-[tx("Ganho vs perda"), `<span class="positive">${fmtEstat(g.avgWin, true)}</span> / <span class="negative">${fmtEstat(g.avgLoss, true)}</span>`, ""],
-[tx("Profit factor"), fmtProfitFactor(g.profitFactor), Number(g.profitFactor) > 1 ? "positive" : Number(g.profitFactor) < 1 ? "negative" : ""],
-[tx("Sequências"), `${av.maxWinStreak || 0} W · ${av.maxLossStreak || 0} L`, ""],
-[tx("Drawdown máx. diário"), fmtEstat(av.maxDrawdown || 0, true), tom(av.maxDrawdown)]
-];
-el.innerHTML = items.map(([lbl, val, classe]) => `<div class="metric-mini"><div class="lbl">${lbl}</div><div class="val ${classe}">${val}</div></div>`).join("");
+const resultado = document.getElementById("estResultado");
+if (resultado) resultado.innerHTML = [
+linhaEstat(tx("Expectativa por aposta"), fmtEstat(g.avgPnl, true), tx("Lucro médio de cada aposta"), tomEstat(g.avgPnl)),
+linhaEstat(tx("Mediana por aposta"), fmtEstat(median || 0, true), tx("Metade das apostas fica acima deste valor"), tomEstat(median)),
+linhaEstat(tx("Ganho médio / perda média"), `<span class="pos">${fmtDinheiro(g.avgWin)}</span> <span class="mu">/</span> <span class="neg">${fmtDinheiro(g.avgLoss)}</span>`, tx("Em dólar, por aposta ganha e perdida")),
+linhaEstat(tx("Profit factor"), fmtProfitFactor(g.profitFactor), tx("Ganhos brutos divididos pelas perdas brutas"), Number(g.profitFactor) > 1 || g.profitFactor == null ? "pos" : Number(g.profitFactor) < 1 ? "neg" : "")
+].join("");
+const risco = document.getElementById("statsExtraMetrics");
+if (!risco) return;
+// O drawdown sai do backend em dólar, mesmo com a unidade em stake.
+const recuperacao = !(Number(av.maxDrawdown) < 0) ? "—"
+: av.recovered && av.recoveryDays != null ? tx(Number(av.recoveryDays) === 1 ? "{n} dia" : "{n} dias", { n: Number(av.recoveryDays).toLocaleString(BettyI18n.locale) })
+: tx("Ainda não recuperado");
+risco.innerHTML = [
+linhaEstat(tx("Maior sequência"), `<span class="pos">${tx("{n} acertos", { n: av.maxWinStreak || 0 })}</span> <span class="mu">·</span> <span class="neg">${tx("{n} erros", { n: av.maxLossStreak || 0 })}</span>`, tx("Apostas seguidas, na ordem do resultado")),
+linhaEstat(tx("Drawdown máx. diário"), fmtDinheiro(av.maxDrawdown || 0), tx("Maior queda do PnL acumulado, fechando dia a dia"), tomEstat(av.maxDrawdown)),
+linhaEstat(tx("Drawdown atual"), fmtDinheiro(av.currentDrawdown || 0), tx("Distância do pico do PnL acumulado"), tomEstat(av.currentDrawdown)),
+linhaEstat(tx("Recuperação do maior drawdown"), recuperacao, "")
+].join("");
+}
+let escalaEvolucaoEstat = "mes";
+function trocarEscalaEvolucaoEstat(escala) {
+escalaEvolucaoEstat = escala === "semana" ? "semana" : "mes";
+document.querySelectorAll(".est-evolucao .seg button").forEach(b => {
+const on = b.dataset.escala === escalaEvolucaoEstat;
+b.classList.toggle("on", on);
+b.setAttribute("aria-pressed", String(on));
+});
+renderEvolucaoEstat(resumoEstatDbAtual()?.avancadas);
+}
+function rotuloPeriodoEvolucao(chave) {
+const semana = /^(\d{4})-W(\d{2})$/.exec(chave);
+if (semana) return tx("Sem {n}", { n: Number(semana[2]) }) + " · " + semana[1].slice(2);
+const mes = /^(\d{4})-(\d{2})$/.exec(chave);
+if (!mes) return chave;
+rotuloPeriodoEvolucao.formato ||= new Intl.DateTimeFormat(BettyI18n.locale, { month: "short", timeZone: "UTC" });
+const nome = rotuloPeriodoEvolucao.formato.format(new Date(Date.UTC(Number(mes[1]), Number(mes[2]) - 1, 1))).replace(".", "");
+return nome + " " + mes[1].slice(2);
+}
+function renderEvolucaoEstat(avancadas) {
+const el = document.getElementById("estEvolucao");
+if (!el) return;
+const semana = escalaEvolucaoEstat === "semana";
+const serie = ((semana ? avancadas?.pnlSemana : avancadas?.pnlMes) || []).slice(semana ? -16 : -12)
+.map(r => ({ chave: r.d, v: Number(unidadeEstat === "stake" ? r.vStake : r.v) || 0 }));
+if (!serie.length) { el.innerHTML = `<p class="sm mu est-evolucao-vazia">${tx("Sem resultados no período")}</p>`; return; }
+const maxPos = Math.max(0, ...serie.map(p => p.v));
+const maxNeg = Math.max(0, ...serie.map(p => -p.v));
+const escala = (maxPos + maxNeg) || 1;
+const topo = maxPos / escala * 100;
+const colunas = serie.map(p => {
+const altura = Math.max(p.v ? 2 : 0, Math.abs(p.v) / escala * 100);
+const dica = `${rotuloPeriodoEvolucao(p.chave)}: ${fmtEstat(p.v, true)}`;
+return `<div class="est-col" title="${escapeHtml(dica)}" aria-label="${escapeHtml(dica)}" role="img"><i class="${p.v >= 0 ? "pos" : "neg"}" style="height:${altura.toFixed(1)}%;${p.v >= 0 ? `bottom:${(100 - topo).toFixed(1)}%` : `top:${topo.toFixed(1)}%`}"></i></div>`;
+}).join("");
+const melhor = serie.reduce((a, b) => b.v > a.v ? b : a);
+const pior = serie.reduce((a, b) => b.v < a.v ? b : a);
+const positivos = serie.filter(p => p.v > 0).length;
+el.innerHTML = `<div class="est-barras"><span class="est-zero" style="top:${topo.toFixed(1)}%"></span>${colunas}</div>
+<div class="est-eixo"><span>${escapeHtml(rotuloPeriodoEvolucao(serie[0].chave))}</span><span>${escapeHtml(rotuloPeriodoEvolucao(serie[serie.length - 1].chave))}</span></div>
+<div class="est-evolucao-rodape sm mu">${tx(semana ? "{pos} de {n} semanas no positivo" : "{pos} de {n} meses no positivo", { pos: positivos, n: serie.length })}
+· ${tx("melhor")} <b class="${tomEstat(melhor.v)}">${fmtEstat(melhor.v, true)}</b> · ${tx("pior")} <b class="${tomEstat(pior.v)}">${fmtEstat(pior.v, true)}</b></div>`;
 }
 function trocarSubAbaEstat(sub) {
 subAbaEstat = sub;
-document.querySelectorAll(".stat-subtab").forEach(b => b.classList.toggle("active", b.dataset.sub === sub));
+document.querySelectorAll(".est-abas [data-sub]").forEach(b => {
+const on = b.dataset.sub === sub;
+b.classList.toggle("on", on);
+b.setAttribute("aria-selected", String(on));
+});
 renderEstatisticas();
 }
 // Unidade nas Estatísticas: dólar ($) ou stake (u), conforme a casa da aposta.
@@ -6511,86 +6691,88 @@ return (n < 0 ? "-" : "") + body;
 if (comSinal) return (n >= 0 ? "+" : "") + fmtDinheiro(n);
 return fmtDinheiro(n);
 }
-function alternarUnidadeEstat() {
-unidadeEstat = unidadeEstat === "dolar" ? "stake" : "dolar";
-const sw = document.getElementById("unitSwitch");
-const lblStake = document.getElementById("unitLblStake");
-const lblDolar = document.getElementById("unitLblDolar");
-if (sw) sw.classList.toggle("on", unidadeEstat === "dolar");
-if (lblStake) lblStake.classList.toggle("active", unidadeEstat === "stake");
-if (lblDolar) lblDolar.classList.toggle("active", unidadeEstat === "dolar");
+function definirUnidadeEstat(unidade) {
+if (unidade !== "dolar" && unidade !== "stake") return;
+if (unidadeEstat === unidade) return;
+unidadeEstat = unidade;
+atualizarBotoesFiltroEstat();
 renderEstatisticas();
+}
+function alternarUnidadeEstat() {
+definirUnidadeEstat(unidadeEstat === "dolar" ? "stake" : "dolar");
 }
 function renderSubAbaEstat() {
 const el = document.getElementById("statsSubContent");
 if (!el) return;
+const dica = document.getElementById("estDica");
+if (dica) dica.textContent = subAbaEstat === "site" || subAbaEstat === "esporte" ? tx("Clique numa linha para ver só ela; clique de novo para voltar.")
+: subAbaEstat === "mercado" ? tx("Clique numa categoria para recolher ou abrir.") : "";
 if (subAbaEstat === "site") el.innerHTML = renderPorSite();
 else if (subAbaEstat === "mercado") el.innerHTML = renderPorMercado();
 else if (subAbaEstat === "resumo") el.innerHTML = renderResumoGeral();
 else el.innerHTML = renderPorEsporte();
 }
-function gerarBarraDivergente(itens) {
-const maxAbs = Math.max(1, ...itens.map(i => Math.abs(i.ganho || 0)), ...itens.map(i => Math.abs(i.perda || 0)));
-return `<div class="divbar-wrap">${itens.map(i => {
-const ganho = Math.max(0, Number(i.ganho) || 0);
-const perda = Math.abs(Math.min(0, Number(i.perda) || 0));
-const wG = (ganho / maxAbs) * 100;
-const wP = (perda / maxAbs) * 100;
-const net = (Number(i.ganho) || 0) + (Number(i.perda) || 0);
-return `<div class="divbar-row">
-<div class="divbar-label" title="${escapeHtml(i.label)}">${escapeHtml(i.label)}</div>
-${i.status ? `<div class="divbar-status">${escapeHtml(i.status)}</div>` : `<div class="divbar-track">
-<div class="divbar-neg" style="width:${wP.toFixed(1)}%"></div>
-<div class="divbar-pos" style="width:${wG.toFixed(1)}%"></div>
-</div>
-<div class="divbar-val" style="color:${net >= 0 ? 'var(--pos)' : 'var(--danger)'}">${fmtEstat(net, true)}</div>`}
-</div>`;
-}).join("")}</div>`;
+
+// ---- Tabelas de detalhamento ----
+const ordemTabelaEstat = { site: { col: "total", dir: -1 }, esporte: { col: "total", dir: -1 }, odds: { col: "faixa", dir: 1 }, tipo: { col: "total", dir: -1 } };
+const COLUNAS_TABELA_ESTAT = [
+["total", "Apostas"], ["volume", "Volume"], ["lucro", "Lucro"], ["roi", "ROI"], ["taxaAcerto", "Acerto"],
+["oddMedia", "Odd média"], ["avgPnl", "Expectativa"], ["profitFactor", "Profit factor"]
+];
+function ordenarTabelaEstat(tabela, col) {
+const atual = ordemTabelaEstat[tabela];
+if (!atual) return;
+if (atual.col === col) atual.dir = -atual.dir;
+else { atual.col = col; atual.dir = col === "nome" || col === "faixa" ? 1 : -1; }
+renderSubAbaEstat();
 }
-function celulasMetricasExtras(row) {
-return `<td style="color:${row.avgPnl >= 0 ? 'var(--pos)' : 'var(--danger)'}">${fmtEstat(row.avgPnl || 0, true)}</td>
-<td>${fmtProfitFactor(row.profitFactor)}</td>`;
+function barraLucroEstat(row, escala) {
+const ganho = Math.max(0, Number(unidadeEstat === "stake" ? row.ganhoStake : row.ganhoBruto) || 0);
+const perda = Math.abs(Math.min(0, Number(unidadeEstat === "stake" ? row.perdaStake : row.perdaBruta) || 0));
+const w = v => (escala > 0 ? Math.min(100, v / escala * 100) : 0).toFixed(1);
+const dica = tx("Ganhos {ganho} · perdas {perda}", { ganho: fmtEstat(ganho, false), perda: fmtEstat(-perda, false) });
+return `<span class="est-barra" title="${escapeHtml(dica)}" aria-hidden="true"><span class="lado neg"><i style="width:${w(perda)}%"></i></span><span class="lado pos"><i style="width:${w(ganho)}%"></i></span></span>`;
 }
-function gerarBarrasHorizontais(itens) {
-const maxAbs = Math.max(1, ...itens.map(i => Math.abs(i.value)));
-return itens.map((i, idx) => {
-const pct = Math.max(2, (Math.abs(i.value) / maxAbs) * 100);
-const cor = i.value >= 0 ? "#3ddc84" : "#ff6369";
-return `
-<div class="barh-row">
-<div class="barh-label" title="${escapeHtml(i.label)}">${escapeHtml(i.label)}</div>
-<div class="barh-track"><div class="barh-fill" style="width:0%;background:${cor};" data-w="${pct.toFixed(1)}"></div></div>
-<div class="barh-val" style="color:${cor}">${fmtEstat(i.value, true)}</div>
-</div>`;
-}).join("");
+function celulasTabelaEstat(r, escala) {
+return `<td class="num">${Number(r.total).toLocaleString(BettyI18n.locale)}</td>
+<td class="num">${fmtEstat(r.volume, false)}</td>
+<td class="num est-lucro"><span class="${tomEstat(r.lucro)}">${fmtEstat(r.lucro, true)}</span>${escala == null ? "" : barraLucroEstat(r, escala)}</td>
+<td class="num ${tomEstat(r.roi)}">${fmtPctEstat(r.roi)}</td>
+<td class="num">${r.taxaAcerto.toFixed(1)}%</td>
+<td class="num">${r.oddMedia > 0 ? r.oddMedia.toFixed(2) : "—"}</td>
+<td class="num ${tomEstat(r.avgPnl)}">${fmtEstat(r.avgPnl || 0, true)}</td>
+<td class="num">${fmtProfitFactor(r.profitFactor)}</td>`;
 }
-function animarBarras(container) {
-requestAnimationFrame(() => {
-container.querySelectorAll(".barh-fill").forEach(el => {
-el.style.width = el.dataset.w + "%";
+function escalaBarrasEstat(rows) {
+return Math.max(0, ...rows.map(r => Math.max(Math.abs(Number(unidadeEstat === "stake" ? r.ganhoStake : r.ganhoBruto) || 0), Math.abs(Number(unidadeEstat === "stake" ? r.perdaStake : r.perdaBruta) || 0))));
+}
+// rows: [{ chave, nome (HTML), filtro?: [nomeDoFiltro, valor], ...métricas }]
+function tabelaEstat(tabela, titulo, colunaNome, rows, total, vazio) {
+const ordem = ordemTabelaEstat[tabela];
+const valorOrdem = (r, col) => col === "nome" || col === "faixa" ? r.ordemNome ?? r.chave : col === "profitFactor" ? (r.profitFactor == null ? Infinity : Number(r.profitFactor)) : Number(r[col]) || 0;
+const ordenadas = [...rows].sort((a, b) => {
+const va = valorOrdem(a, ordem.col), vb = valorOrdem(b, ordem.col);
+const c = typeof va === "string" ? va.localeCompare(vb, BettyI18n.locale, { numeric: true }) : va - vb;
+return c * ordem.dir || (b.total - a.total);
 });
-});
-}
-function tabelaPnlPeriodo(avancadas) {
-const weeks = (avancadas?.pnlSemana || []).slice(-10);
-const months = (avancadas?.pnlMes || []).slice(-12);
-if (!weeks.length && !months.length) return "";
-const linhas = arr => arr.map(r => {
-const valor = unidadeEstat === "stake" ? r.vStake : r.v;
-return `<tr><td>${escapeHtml(r.d)}</td><td style="color:${valor >= 0 ? 'var(--pos)' : 'var(--danger)'}">${fmtEstat(valor, true)}</td></tr>`;
+const escala = escalaBarrasEstat(rows);
+const th = (col, rotulo, classe = "num") => {
+const ativa = ordem.col === col;
+return `<th class="${classe}${ativa ? " ordenada" : ""}" aria-sort="${ativa ? (ordem.dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" data-on-click="ordenarTabelaEstat('${tabela}', '${col}')">${escapeHtml(tx(rotulo))}<span class="est-seta" aria-hidden="true">${ativa ? (ordem.dir > 0 ? "▲" : "▼") : ""}</span></button></th>`;
+};
+const linhas = ordenadas.map(r => {
+const [filtro, valor] = r.filtro || [];
+const sel = filtro && selecaoEstat[filtro].length === 1 && selecaoEstat[filtro][0] === valor;
+const acao = filtro ? ` class="clicavel${sel ? " sel" : ""}" data-valor="${escapeHtml(valor)}" data-on-click="filtrarSomenteEstat('${filtro}', this)" title="${escapeHtml(sel ? tx("Voltar a todas") : tx("Mostrar só esta"))}"` : "";
+return `<tr${acao}><td class="nome">${r.nome}</td>${r.status ? `<td colspan="8" class="est-status">${escapeHtml(r.status)}</td>` : celulasTabelaEstat(r, escala)}</tr>`;
 }).join("");
-return `<div class="stat-grid-2 pnl-period-grid" style="margin-top:14px;">
-<div class="card" style="padding:20px;">
-<div class="stat-card-title">${tx("PnL por semana")}</div>
-<div class="stat-card-sub">${tx("Últimas semanas do período filtrado")}</div>
-<table class="pnl-period-table"><thead><tr><th>${tx("Semana ISO")}</th><th>PnL</th></tr></thead><tbody>${linhas(weeks) || '<tr><td colspan="2" style="color:var(--muted)">' + tx("Sem dados") + '</td></tr>'}</tbody></table>
-</div>
-<div class="card" style="padding:20px;">
-<div class="stat-card-title">${tx("PnL por mês")}</div>
-<div class="stat-card-sub">${tx("Últimos meses do período filtrado")}</div>
-<table class="pnl-period-table"><thead><tr><th>${tx("Mês")}</th><th>PnL</th></tr></thead><tbody>${linhas(months) || '<tr><td colspan="2" style="color:var(--muted)">' + tx("Sem dados") + '</td></tr>'}</tbody></table>
-</div>
-</div>`;
+const rodape = total?.total ? `<tfoot><tr><td class="nome">${tx("Total")}</td>${celulasTabelaEstat(total, null)}</tr></tfoot>` : "";
+return `<section class="card est-tabela-card">
+<div class="est-tabela-cab"><h3>${escapeHtml(titulo)}</h3></div>
+<div class="est-tabela-rolagem"><table class="est-tabela">
+<thead><tr>${th(tabela === "odds" ? "faixa" : "nome", colunaNome, "nome")}${COLUNAS_TABELA_ESTAT.map(([c, r]) => th(c, r)).join("")}</tr></thead>
+<tbody>${linhas || `<tr><td colspan="9" class="est-status">${escapeHtml(vazio)}</td></tr>`}</tbody>${rodape}
+</table></div></section>`;
 }
 function estadoSiteSemResultados(casa, estadoPendente) {
 const estado = casaSync[casa]?.state;
@@ -6598,130 +6780,36 @@ if (estado === "error" || estado === "stale") return "Consulta à casa indispon�
 if (estado === "partial") return "Histórico parcial";
 return estadoPendente;
 }
+function textoRecorteVazioEstat() {
+return filtrosEstatAtivos() ? tx("Nenhuma posição fechada com estes filtros") : tx("Sem posições fechadas no recorte");
+}
 function renderPorSite(resumoDb = resumoEstatDbAtual(), estadoPendente = "Histórico indisponível") {
-const casas = filtroCasaEstat === "todas" ? CASAS_STAKE : [filtroCasaEstat];
+const casas = selecaoEstat.casa.length ? selecaoEstat.casa : CASAS_STAKE;
 const resultados = new Map((resumoDb?.porSite || []).map(row => [row.chave, metricasResumoDb(row)]));
-const grupos = casas.filter(casa => BETTY_CONNECTIONS?.[casa] &&
-(!resumoDb || Number(resultados.get(casa)?.total) > 0)).map(casa => ({
-casa, label: NOMES_CASAS[casa], row: resultados.get(casa)
-})).sort((a, b) => (b.row?.total ?? 0) - (a.row?.total ?? 0));
+const rows = casas.filter(casa => BETTY_CONNECTIONS?.[casa] && (!resumoDb || Number(resultados.get(casa)?.total) > 0)).map(casa => {
+const row = resultados.get(casa);
+const nome = `<span class="site-cell"><img class="casa-logo" src="/assets/platforms/${casa}.png" alt="">${escapeHtml(NOMES_CASAS[casa])}</span>`;
+return row ? { chave: casa, ordemNome: NOMES_CASAS[casa], nome, filtro: ["casa", casa], ...row }
+: { chave: casa, ordemNome: NOMES_CASAS[casa], nome, total: 0, status: tx(estadoSiteSemResultados(casa, estadoPendente)) };
+});
 const g = resumoDb ? metricasResumoDb(resumoDb.total) : null;
-const status = casa => tx(estadoSiteSemResultados(casa, estadoPendente));
-const vazio = resumoDb
-? (filtroEsporteEstat === "todos" ? tx("Sem posições fechadas no recorte") : tx("Sem posições fechadas em {categoria}", { categoria: tx(filtroEsporteEstat) }))
-: tx(estadoPendente);
-const linhas = grupos.map(({ casa, label, row }) => `
-<tr>
-<td><span class="site-cell"><img class="casa-logo" src="/assets/platforms/${casa}.png" alt="">${escapeHtml(label)}</span></td>
-${row ? `<td>${row.total}</td>
-<td>${fmtEstat(row.volume, false)}</td>
-<td style="color:${row.lucro >= 0 ? 'var(--pos)' : 'var(--danger)'}">${fmtEstat(row.lucro, true)}</td>
-<td style="color:${row.roi >= 0 ? 'var(--pos)' : 'var(--danger)'}">${row.roi >= 0 ? '+' : ''}${row.roi.toFixed(2)}%</td>
-<td>${row.taxaAcerto.toFixed(1)}%</td>
-<td>${row.oddMedia > 0 ? row.oddMedia.toFixed(2) : '—'}</td>
-${celulasMetricasExtras(row)}` : `<td colspan="8" class="site-status">${escapeHtml(status(casa))}</td>`}
-</tr>
-`).join("");
-const divItens = grupos.map(({ casa, label, row }) => row ? {
-label, ganho: unidadeEstat === "stake" ? row.ganhoStake : row.ganhoBruto,
-perda: unidadeEstat === "stake" ? row.perdaStake : row.perdaBruta
-} : { label, status: status(casa) });
-return `
-<div class="stat-grid-2 site-performance-grid">
-<div class="card" style="padding:20px;">
-<div class="stat-card-title">${tx("Desempenho por Site")}</div>
-<div class="stat-card-sub site-category-filter">
-<span>${tx("Posições fechadas")}${filtroEsporteEstat === "todos" ? "" : " · " + escapeHtml(tx(filtroEsporteEstat))}</span>
-${filtroEsporteEstat === "todos" ? "" : '<button type="button" data-on-click="alterarFiltroEsporte(\'todos\')">' + tx("Ver todas as categorias") + '</button>'}
-</div>
-<div style="overflow-x:auto;">
-<table class="stat-table site-table">
-<thead><tr><th>${tx("Site")}</th><th>${tx("Apostas")}</th><th>${tx("Volume")}</th><th>${tx("Lucro")}</th><th>ROI</th><th>${tx("Taxa de Acerto")}</th><th>${tx("Odd Média")}</th><th>${tx("Expectativa")}</th><th>${tx("Profit factor")}</th></tr></thead>
-<tbody>
-${linhas || `<tr><td class="site-status" colspan="9">${escapeHtml(vazio)}</td></tr>`}
-${g?.total ? `<tr class="total-row">
-<td>${tx("Total")}</td><td>${g.total}</td><td>${fmtEstat(g.volume, false)}</td>
-<td style="color:${g.lucro >= 0 ? 'var(--pos)' : 'var(--danger)'}">${fmtEstat(g.lucro, true)}</td>
-<td style="color:${g.roi >= 0 ? 'var(--pos)' : 'var(--danger)'}">${g.roi >= 0 ? '+' : ''}${g.roi.toFixed(2)}%</td>
-<td>${g.taxaAcerto.toFixed(1)}%</td><td>${g.oddMedia > 0 ? g.oddMedia.toFixed(2) : '—'}</td>
-${celulasMetricasExtras(g)}
-</tr>` : ""}
-</tbody>
-</table>
-</div>
-</div>
-<div class="card" style="padding:20px;">
-<div class="stat-card-title">${tx("Ganhos e perdas por Site")}</div>
-<div class="stat-card-sub">${tx("Barra divergente — perdas à esquerda, ganhos à direita")}</div>
-${gerarBarraDivergente(divItens)}
-</div>
-</div>
-${tabelaPnlPeriodo(resumoDb?.avancadas)}
-`;
+return tabelaEstat("site", tx("Desempenho por casa"), "Casa", rows, g, resumoDb ? textoRecorteVazioEstat() : tx(estadoPendente));
 }
 function renderPorEsporte() {
-const lista = dadosEstat();
 const resumoDb = resumoEstatDbAtual();
-// Toda aposta fechada aparece aqui: os totais desta visão batem com os
-// cartões do topo. Esportes vêm primeiro (por modalidade), depois os demais
-// temas; dentro de cada bloco, ordenamos pela quantidade de apostas.
+const lista = resumoDb ? null : dadosEstat();
 const grupos = resumoDb ? (resumoDb.porCategoria || []).map(row => ({ chave: row.chave, ...metricasResumoDb(row) })) : agruparPor(lista, classificarAposta);
-grupos.sort((a, b) => {
-const ea = ehCategoriaEsporte(a.chave) ? 0 : 1;
-const eb = ehCategoriaEsporte(b.chave) ? 0 : 1;
-if (ea !== eb) return ea - eb;
-if (a.chave === CATEGORIA_OUTROS) return 1;
-if (b.chave === CATEGORIA_OUTROS) return -1;
-return b.total - a.total || b.lucro - a.lucro;
-});
+const rows = grupos.map(row => ({
+...row, ordemNome: (ehCategoriaEsporte(row.chave) ? "0" : "1") + tx(row.chave),
+nome: `<span class="site-cell">${iconeCategoria(row.chave)}${escapeHtml(tx(row.chave))}${ehCategoriaEsporte(row.chave) ? "" : ` <span class="est-tag">${tx("tema")}</span>`}</span>`,
+filtro: ["categoria", row.chave]
+}));
 const g = resumoDb ? metricasResumoDb(resumoDb.total) : computeStatsGerais(lista);
-const linhas = grupos.map(row => `
-<tr>
-<td><span class="site-cell">${iconeCategoria(row.chave)}${escapeHtml(tx(row.chave))}</span></td>
-<td>${row.total}</td>
-<td>${fmtEstat(row.volume, false)}</td>
-<td style="color:${row.lucro >= 0 ? 'var(--pos)' : 'var(--danger)'}">${fmtEstat(row.lucro, true)}</td>
-<td style="color:${row.roi >= 0 ? 'var(--pos)' : 'var(--danger)'}">${row.roi >= 0 ? '+' : ''}${row.roi.toFixed(2)}%</td>
-<td>${row.taxaAcerto.toFixed(1)}%</td>
-<td>${row.oddMedia > 0 ? row.oddMedia.toFixed(2) : '—'}</td>
-${celulasMetricasExtras(row)}
-</tr>
-`).join("");
-const barras = gerarBarrasHorizontais(grupos.map(row => ({ label: tx(row.chave), value: row.lucro })));
-setTimeout(() => {
-const c = document.getElementById("statsSubContent");
-if (c) animarBarras(c);
-}, 0);
-return `
-<div class="stat-grid-2">
-<div class="card" style="padding:20px;">
-<div class="stat-card-title">${tx("Desempenho por Categoria")}</div>
-<div class="stat-card-sub">${tx("Esportes por modalidade e os demais mercados por tema — classificação estimada a partir dos metadados, ticker e título")}</div>
-<div style="overflow-x:auto;">
-<table class="stat-table">
-<thead><tr><th>${tx("Categoria")}</th><th>${tx("Apostas")}</th><th>${tx("Volume")}</th><th>${tx("Lucro")}</th><th>ROI</th><th>${tx("Taxa de Acerto")}</th><th>${tx("Odd Média")}</th><th>${tx("Expectativa")}</th><th>${tx("Profit factor")}</th></tr></thead>
-<tbody>
-${linhas || `<tr><td colspan="9" style="color:var(--muted);text-align:center;">${tx("Sem dados")}</td></tr>`}
-<tr class="total-row">
-<td>${tx("Total")}</td><td>${g.total}</td><td>${fmtEstat(g.volume, false)}</td>
-<td style="color:${g.lucro >= 0 ? 'var(--pos)' : 'var(--danger)'}">${fmtEstat(g.lucro, true)}</td>
-<td style="color:${g.roi >= 0 ? 'var(--pos)' : 'var(--danger)'}">${g.roi >= 0 ? '+' : ''}${g.roi.toFixed(2)}%</td>
-<td>${g.taxaAcerto.toFixed(1)}%</td><td>${g.oddMedia > 0 ? g.oddMedia.toFixed(2) : '—'}</td>
-${celulasMetricasExtras(g)}
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-<div class="card" style="padding:20px;">
-<div class="stat-card-title">${tx("Lucro por Categoria")}</div>
-<div class="stat-card-sub">${tx("Valores negativos permanecem visíveis")}</div>
-${barras || '<div style="color:var(--muted);font-size:0.85rem;">' + tx("Sem dados") + '</div>'}
-</div>
-</div>
-`;
+return tabelaEstat("esporte", tx("Desempenho por categoria"), "Categoria", rows, g, textoRecorteVazioEstat())
++ `<p class="est-nota">${tx("Esportes por modalidade e os demais mercados por tema — classificação estimada a partir dos metadados, ticker e título")}</p>`;
 }
 const mercadosMlExpandidos = new Set();
+const categoriasMercadoRecolhidas = new Set();
 function iconeCategoria(category) {
 // Actual WhatsApp artwork stored locally, independent of OS emoji fonts.
 if (category === 'Tênis' || category === 'Futebol') {
@@ -6743,41 +6831,44 @@ const key = category + '|' + group;
 const expanded = !mercadosMlExpandidos.has(key);
 if (expanded) mercadosMlExpandidos.add(key); else mercadosMlExpandidos.delete(key);
 button.setAttribute('aria-expanded',String(expanded));
-button.querySelector('.ml-arrow').textContent = expanded ? '▼' : '▶';
+button.querySelector('.ml-arrow').textContent = expanded ? '▾' : '▸';
 for (const row of button.closest('tbody').querySelectorAll('[data-market-detail]')) {
 if (row.dataset.marketDetail === group) row.hidden = !expanded;
 }
 }
+function toggleCategoriaMercadoEstat(button) {
+const category = button.dataset.category;
+const recolher = !categoriasMercadoRecolhidas.has(category);
+if (recolher) categoriasMercadoRecolhidas.add(category); else categoriasMercadoRecolhidas.delete(category);
+button.setAttribute('aria-expanded', String(!recolher));
+button.closest('tbody')?.classList.toggle('recolhida', recolher);
+}
 function renderPorMercado() {
 const resumo = resumoEstatDbAtual();
 if (resumo && !Array.isArray(resumo.porMercado)) {
-return '<div class="card" style="padding:20px;">' + tx("Reabra o aplicativo para carregar a análise por mercado nesta versão.") + '</div>';
+return `<div class="estado-vazio">${tx("Reabra o aplicativo para carregar a análise por mercado nesta versão.")}</div>`;
 }
 const groups = resumo ? resumo.porMercado.map(row => ({ chave: row.chave, ...metricasResumoDb(row) }))
-  : agruparPor(dadosEstat(), d => BettyMarketBreakdown.key(tituloExibicao(d), classificarAposta(d)));
+: agruparPor(dadosEstat(), d => BettyMarketBreakdown.key(tituloExibicao(d), classificarAposta(d)));
 const categories = new Map();
 for (const row of groups) {
 const [category, market] = JSON.parse(row.chave);
 if (!categories.has(category)) categories.set(category, []);
 categories.get(category).push({ ...row, market });
 }
-const color = v => v > 0 ? 'var(--pos)' : v < 0 ? 'var(--danger)' : 'var(--text)';
-const cells = r => `<td>${r.total}</td><td>${fmtEstat(r.volume,false)}</td><td style="color:${color(r.lucro)}">${fmtEstat(r.lucro,true)}</td><td style="color:${color(r.roi)}">${r.roi > 0 ? '+' : ''}${r.roi.toFixed(2)}%</td><td>${r.taxaAcerto.toFixed(1)}%</td><td>${r.oddMedia > 0 ? r.oddMedia.toFixed(2) : '—'}</td>${celulasMetricasExtras(r)}`;
 const totals = resumo ? new Map(resumo.porCategoria.map(r => [r.chave, metricasResumoDb(r)]))
-  : new Map(agruparPor(dadosEstat(),classificarAposta).map(r => [r.chave,r]));
-const ordered = [...categories].sort((a,b) => (totals.get(b[0])?.total || 0) - (totals.get(a[0])?.total || 0));
-return `<div class="card" style="padding:20px;">
-<div class="stat-card-title">${tx("Desempenho por Mercado")}</div>
-<div class="stat-card-sub">${tx("Posições fechadas por categoria, mercado, período e linha. Total do jogo e equipe/jogador ficam separados. Respeita os filtros acima.")}</div>
-${ordered.map(([category,rows]) => {
-rows.sort((a,b) => Number(Boolean(BettyMarketBreakdown.expandableGroup(category,b.market))) - Number(Boolean(BettyMarketBreakdown.expandableGroup(category,a.market))) || (ehCategoriaEsporte(category)
-  ? BettyMarketBreakdown.compareFootball(a.market,b.market)
-  : b.total-a.total || a.market.localeCompare(b.market,'pt-BR',{numeric:true})));
-const total=totals.get(category);
+: new Map(agruparPor(dadosEstat(), classificarAposta).map(r => [r.chave, r]));
+const ordered = [...categories].sort((a, b) => (totals.get(b[0])?.total || 0) - (totals.get(a[0])?.total || 0));
+const escala = escalaBarrasEstat(groups);
+const corpos = ordered.map(([category, rows]) => {
+rows.sort((a, b) => Number(Boolean(BettyMarketBreakdown.expandableGroup(category, b.market))) - Number(Boolean(BettyMarketBreakdown.expandableGroup(category, a.market))) || (ehCategoriaEsporte(category)
+? BettyMarketBreakdown.compareFootball(a.market, b.market)
+: b.total - a.total || a.market.localeCompare(b.market, 'pt-BR', { numeric: true })));
+const total = totals.get(category);
 const emitted = new Set();
-const groupLabels = {ml:'ML — Todos',over:'Over gols — Todos',under:'Under gols — Todos',corners:'Escanteios — Todos',handicap:'Handicap — Todos',draw:'Empate — Todos',race:'Race — Todos',longterm:'Longo prazo',btts:'Ambas marcam — Todos'};
-if (['MMA & Boxe','Golfe','Automobilismo','Esports','Críquete','Rugby','Vôlei','Outros Esportes'].includes(category)) {
-groupLabels.over='Over — Todos';groupLabels.under='Under — Todos';
+const groupLabels = { ml: 'ML — Todos', over: 'Over gols — Todos', under: 'Under gols — Todos', corners: 'Escanteios — Todos', handicap: 'Handicap — Todos', draw: 'Empate — Todos', race: 'Race — Todos', longterm: 'Longo prazo', btts: 'Ambas marcam — Todos' };
+if (['MMA & Boxe', 'Golfe', 'Automobilismo', 'Esports', 'Críquete', 'Rugby', 'Vôlei', 'Outros Esportes'].includes(category)) {
+groupLabels.over = 'Over — Todos'; groupLabels.under = 'Under — Todos';
 }
 if (category === 'Futebol Americano' || category === 'Basquete') {
 groupLabels.over = 'Over pontos — Todos';
@@ -6792,60 +6883,88 @@ groupLabels.over = 'Over games/sets — Todos';
 groupLabels.under = 'Under games/sets — Todos';
 }
 const marketRows = rows.map(r => {
-const group = BettyMarketBreakdown.expandableGroup(category,r.market);
+const group = BettyMarketBreakdown.expandableGroup(category, r.market);
 const expanded = mercadosMlExpandidos.has(category + '|' + group);
 let summary = '';
 if (group && !emitted.has(group)) {
 emitted.add(group);
 const aggregate = resumo ? metricasResumoDb(BettyMarketBreakdown.aggregateMetrics(resumo.porMercado.filter(raw => {
-const [cat,label] = JSON.parse(raw.chave); return cat === category && BettyMarketBreakdown.expandableGroup(cat,label) === group;
-}))) : computeStatsGerais(dadosEstat().filter(d => classificarAposta(d) === category && BettyMarketBreakdown.expandableGroup(category,BettyMarketBreakdown.describe(tituloExibicao(d),category)) === group));
-summary = `<tr><td><button type="button" data-category="${escapeHtml(category)}" data-group="${group}" aria-expanded="${expanded}" data-on-click="toggleMercadoMl(this)" style="background:transparent;border:0;color:inherit;font:inherit;cursor:pointer;padding:0;"><span class="ml-arrow">${expanded ? '▼' : '▶'}</span> ${tx(groupLabels[group])}</button></td>${cells(aggregate)}</tr>`;
+const [cat, label] = JSON.parse(raw.chave); return cat === category && BettyMarketBreakdown.expandableGroup(cat, label) === group;
+}))) : computeStatsGerais(dadosEstat().filter(d => classificarAposta(d) === category && BettyMarketBreakdown.expandableGroup(category, BettyMarketBreakdown.describe(tituloExibicao(d), category)) === group));
+summary = `<tr class="est-grupo-mercado"><td class="nome"><button type="button" class="est-expandir" data-category="${escapeHtml(category)}" data-group="${group}" aria-expanded="${expanded}" data-on-click="toggleMercadoMl(this)"><span class="ml-arrow" aria-hidden="true">${expanded ? '▾' : '▸'}</span>${escapeHtml(tx(groupLabels[group]))}</button></td>${celulasTabelaEstat(aggregate, escala)}</tr>`;
 }
-return summary + `<tr${group ? ` data-market-detail="${group}"${group === 'ml' ? ' data-ml-detail' : ''}${expanded ? '' : ' hidden'}` : ''}><td${group ? ' style="padding-left:30px;"' : ''}>${escapeHtml(BettyI18n.tRotulo(r.market))}</td>${cells(r)}</tr>`;
+return summary + `<tr class="est-mercado${group ? ' est-sub' : ''}"${group ? ` data-market-detail="${group}"${group === 'ml' ? ' data-ml-detail' : ''}${expanded ? '' : ' hidden'}` : ''}><td class="nome">${escapeHtml(BettyI18n.tRotulo(r.market))}</td>${celulasTabelaEstat(r, escala)}</tr>`;
 }).join('');
-return `<details open style="margin-top:18px;"><summary style="cursor:pointer;font-weight:700;padding:10px 0;">${iconeCategoria(category)}${escapeHtml(tx(category))} · ${tx((total?.total || 0) === 1 ? "{n} aposta" : "{n} apostas", { n: total?.total || 0 })} · <span style="color:${color(total?.lucro || 0)}">${fmtEstat(total?.lucro || 0,true)}</span></summary>
-<div style="overflow-x:auto;"><table class="stat-table"><thead><tr><th>${tx("Mercado")}</th><th>${tx("Apostas")}</th><th>${tx("Volume")}</th><th>${tx("Lucro")}</th><th>ROI</th><th>${tx("Taxa de Acerto")}</th><th>${tx("Odd Média")}</th><th>${tx("Expectativa")}</th><th>${tx("Profit factor")}</th></tr></thead>
-<tbody>${marketRows}${total ? `<tr class="total-row"><td>${tx("Total {categoria}", { categoria: escapeHtml(tx(category)) })}</td>${cells(total)}</tr>` : ''}</tbody></table></div></details>`;
-}).join('') || '<p style="color:var(--muted)">' + tx("Sem apostas fechadas para os filtros selecionados.") + '</p>'}
-</div>`;
+const recolhida = categoriasMercadoRecolhidas.has(category);
+return `<tbody class="est-categoria${recolhida ? ' recolhida' : ''}">
+<tr class="est-categoria-cab"><td class="nome"><button type="button" class="est-expandir" data-category="${escapeHtml(category)}" aria-expanded="${!recolhida}" data-on-click="toggleCategoriaMercadoEstat(this)"><span class="est-cat-seta" aria-hidden="true"></span>${iconeCategoria(category)}${escapeHtml(tx(category))}</button></td>${total ? celulasTabelaEstat(total, null) : '<td colspan="8"></td>'}</tr>
+${marketRows}</tbody>`;
+}).join('');
+if (!corpos) return `<div class="estado-vazio">${tx("Sem apostas fechadas para os filtros selecionados.")}</div>`;
+return `<section class="card est-tabela-card">
+<div class="est-tabela-cab"><h3>${tx("Desempenho por mercado")}</h3><p class="sm mu">${tx("Por categoria, mercado, período e linha. Total do jogo e equipe/jogador ficam separados.")}</p></div>
+<div class="est-tabela-rolagem"><table class="est-tabela est-tabela-mercado">
+<thead><tr><th class="nome">${tx("Mercado")}</th>${COLUNAS_TABELA_ESTAT.map(([, r]) => `<th class="num">${escapeHtml(tx(r))}</th>`).join("")}</tr></thead>
+${corpos}</table></div></section>`;
 }
-function calcularSequenciaAtual(lista) {
-const ordenada = [...lista].sort((a, b) => getTsResultadoPnL(b) - getTsResultadoPnL(a));
-if (!ordenada.length) return null;
-const primeiraVitoria = (ordenada[0].realizedPnl || 0) > 0;
-let n = 0;
-for (const d of ordenada) {
-const venceu = (d.realizedPnl || 0) > 0;
-if (venceu !== primeiraVitoria) break;
-n++;
+// Segmentos com amostra mínima, proporcional ao tamanho do recorte.
+function amostraMinimaEstat(total) {
+return total >= 1000 ? 50 : total >= 200 ? 20 : 10;
 }
-return { venceu: primeiraVitoria, n };
+function rotuloSegmentoEstat(r) {
+return `${iconeCategoria(r.category)}${escapeHtml(tx(r.category))} <span class="mu">·</span> ${escapeHtml(BettyI18n.tRotulo(r.market))} <span class="mu">·</span> <span class="mu">${escapeHtml(tx("odds"))} ${escapeHtml(BettyI18n.tRotulo(r.odds))}</span>`;
+}
+function listaSegmentosEstat(rows, vazio) {
+if (!rows.length) return `<p class="sm mu est-vazio-curto">${escapeHtml(vazio)}</p>`;
+return rows.map(r => `<div class="visao-linha"><div class="grow"><div class="est-seg-nome">${rotuloSegmentoEstat(r)}</div><div class="sm mu">${tx(r.total === 1 ? "{n} aposta" : "{n} apostas", { n: r.total })} · ROI <span class="${tomEstat(r.roi)}">${fmtPctEstat(r.roi)}</span> · ${tx("acerto")} ${r.taxaAcerto.toFixed(1)}%</div></div><span class="val ${tomEstat(r.lucro)}">${fmtEstat(r.lucro, true)}</span></div>`).join("");
 }
 function renderResumoGeral() {
 const resumoDb = resumoEstatDbAtual();
-if (!resumoDb || !Array.isArray(resumoDb.segmentos)) return '<p style="color:var(--muted);">' + tx("Não foi possível carregar os segmentos. Tente abrir a aba novamente.") + '</p>';
+if (!resumoDb || !Array.isArray(resumoDb.segmentos)) return `<div class="estado-vazio carregando"><span class="giro"></span>${tx("Carregando resumo…")}</div>`;
 const g = metricasResumoDb(resumoDb.total);
-if (!g.total) return '<div class="card" style="padding:20px;"><div class="stat-card-title">' + tx("Resumo") + '</div><p style="color:var(--muted);">' + tx("Sem posições fechadas para os filtros selecionados.") + '</p></div>';
-const color = n => n > 0 ? 'var(--pos)' : n < 0 ? 'var(--danger)' : 'var(--text)';
-const segmentos = resumoDb.segmentos.map(raw => {
-const [category,market,odds] = JSON.parse(raw.chave);
-return { ...metricasResumoDb(raw), category, market, odds };
+if (!g.total) return `<div class="estado-vazio"><b>${tx("Resumo")}</b>${tx("Sem posições fechadas para os filtros selecionados.")}</div>`;
+const brutos = resumoDb.segmentos.map(raw => {
+const [category, market, odds] = JSON.parse(raw.chave);
+return { raw, category, market, odds };
 });
-const tie = (a,b) => b.total-a.total || a.category.localeCompare(b.category,'pt-BR') || a.market.localeCompare(b.market,'pt-BR') || a.odds.localeCompare(b.odds);
-const lucros = segmentos.filter(r=>r.total>=50 && r.lucro>0).sort((a,b)=>b.lucro-a.lucro || tie(a,b)).slice(0,10);
-const perdas = segmentos.filter(r=>r.total>=50 && r.lucro<0).sort((a,b)=>a.lucro-b.lucro || tie(a,b)).slice(0,10);
-const pequenas = [
-...segmentos.filter(r=>r.total<50 && r.lucro>0).sort((a,b)=>b.lucro-a.lucro || tie(a,b)).slice(0,4),
-...segmentos.filter(r=>r.total<50 && r.lucro<0).sort((a,b)=>a.lucro-b.lucro || tie(a,b)).slice(0,4)
-];
-const section = (title,subtitle,rows) => `<section style="margin-bottom:24px;"><div class="stat-card-title">${title}</div><div class="stat-card-sub">${subtitle}</div>
-${rows.length ? `<div style="overflow-x:auto;"><table class="stat-table summary-segments" style="min-width:900px;table-layout:auto;"><thead><tr><th>${tx("Esporte / categoria")}</th><th>${tx("Mercado")}</th><th>${tx("Odds")}</th><th>${tx("Apostas")}</th><th>${tx("Volume")}</th><th>${tx("Lucro")}</th><th>ROI</th><th>${tx("Acerto")}</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${iconeCategoria(r.category)}${escapeHtml(tx(r.category))}</td><td style="white-space:normal;min-width:260px;">${escapeHtml(BettyI18n.tRotulo(r.market))}</td><td>${escapeHtml(BettyI18n.tRotulo(r.odds))}</td><td>${r.total}</td><td>${fmtEstat(r.volume,false)}</td><td style="color:${color(r.lucro)}">${fmtEstat(r.lucro,true)}</td><td style="color:${color(r.roi)}">${r.roi>0?'+':''}${r.roi.toFixed(2)}%</td><td>${r.taxaAcerto.toFixed(1)}%</td></tr>`).join('')}</tbody></table></div>` : '<p style="color:var(--muted);font-size:.85rem;">' + tx("Nenhum segmento neste critério para os filtros selecionados.") + '</p>'}</section>`;
-return `<div style="padding:4px 0;"><p style="color:var(--muted);font-size:.85rem;margin:0 0 20px;">${tx("Esporte/categoria × mercado × faixa de odds. Respeita todos os filtros acima. Usa os mesmos mercados detalhados de “Por Mercado”, sem juntar períodos ou escopos diferentes.")}</p>
-${section(tx('Segmentos com lucro'),tx('Até 10 maiores lucros líquidos entre cruzamentos com pelo menos 50 apostas.'),lucros)}
-${section(tx('Segmentos com perdas'),tx('Até 10 maiores prejuízos entre cruzamentos com pelo menos 50 apostas.'),perdas)}
-${section(tx('Amostras pequenas'),tx('Até 4 maiores lucros e 4 maiores prejuízos entre cruzamentos com menos de 50 apostas. Não representam uma tendência confirmada.'),pequenas)}
-</div>`;
+const segmentos = brutos.map(s => ({ ...metricasResumoDb(s.raw), category: s.category, market: s.market, odds: s.odds }));
+const minimo = amostraMinimaEstat(g.total);
+const tie = (a, b) => b.total - a.total || a.category.localeCompare(b.category, 'pt-BR') || a.market.localeCompare(b.market, 'pt-BR') || a.odds.localeCompare(b.odds);
+const grandes = segmentos.filter(r => r.total >= minimo);
+const lucros = grandes.filter(r => r.lucro > 0).sort((a, b) => b.lucro - a.lucro || tie(a, b)).slice(0, 6);
+const perdas = grandes.filter(r => r.lucro < 0).sort((a, b) => a.lucro - b.lucro || tie(a, b)).slice(0, 6);
+const pequenas = segmentos.filter(r => r.total < minimo);
+const pequenasLucro = pequenas.filter(r => r.lucro > 0).sort((a, b) => b.lucro - a.lucro || tie(a, b)).slice(0, 4);
+const pequenasPerda = pequenas.filter(r => r.lucro < 0).sort((a, b) => a.lucro - b.lucro || tie(a, b)).slice(0, 4);
+// Faixa de odds e tipo de mercado somando os segmentos (são disjuntos).
+const somar = chave => {
+const mapa = new Map();
+for (const s of brutos) {
+const k = chave(s);
+if (!mapa.has(k)) mapa.set(k, []);
+mapa.get(k).push(s.raw);
+}
+return [...mapa].map(([k, rows]) => ({ chave: k, ...metricasResumoDb(BettyMarketBreakdown.aggregateMetrics(rows)) }));
+};
+const ordemFaixa = label => { const i = BettyOddsRanges.ranges.findIndex(r => r.label === label); return i < 0 ? (label === "Abaixo de 1.01" ? -1 : 99) : i; };
+const porOdds = somar(s => s.odds).map(r => {
+const faixa = BettyOddsRanges.ranges.find(x => x.label === r.chave);
+return { ...r, ordemNome: String(ordemFaixa(r.chave)).padStart(3, "0"), nome: escapeHtml(BettyI18n.tRotulo(r.chave)), ...(faixa ? { filtro: ["odds", faixa.id] } : {}) };
+});
+const porTipo = somar(s => BettyMarketBreakdown.marketType(s.market)).map(r => ({
+...r, ordemNome: tx(r.chave), nome: escapeHtml(tx(r.chave)), filtro: ["mercado", r.chave]
+}));
+return `<div class="visao-cols est-resumo-cols">
+<section class="visao-grupo"><h2 class="visao-grupo-t">${tx("Onde você ganha")}</h2><p class="sm mu est-grupo-sub">${tx("Maiores lucros entre combinações de categoria, mercado e faixa de odds com pelo menos {n} apostas.", { n: minimo })}</p><div class="visao-linhas">${listaSegmentosEstat(lucros, tx("Nenhuma combinação com lucro e amostra suficiente."))}</div></section>
+<section class="visao-grupo"><h2 class="visao-grupo-t">${tx("Onde você perde")}</h2><p class="sm mu est-grupo-sub">${tx("Maiores prejuízos entre combinações com pelo menos {n} apostas.", { n: minimo })}</p><div class="visao-linhas">${listaSegmentosEstat(perdas, tx("Nenhuma combinação com prejuízo e amostra suficiente."))}</div></section>
+</div>
+${tabelaEstat("odds", tx("Por faixa de odds"), "Faixa de odds", porOdds, g, tx("Sem dados"))}
+${tabelaEstat("tipo", tx("Por tipo de mercado"), "Tipo de mercado", porTipo, g, tx("Sem dados"))}
+<details class="est-pequenas"><summary>${tx("Amostras pequenas")} <span class="mu sm">${tx("Combinações com menos de {n} apostas — não confirmam tendência.", { n: minimo })}</span></summary>
+<div class="visao-cols est-resumo-cols">
+<section class="visao-grupo"><h2 class="visao-grupo-t">${tx("Lucro")}</h2><div class="visao-linhas">${listaSegmentosEstat(pequenasLucro, tx("Nenhuma."))}</div></section>
+<section class="visao-grupo"><h2 class="visao-grupo-t">${tx("Prejuízo")}</h2><div class="visao-linhas">${listaSegmentosEstat(pequenasPerda, tx("Nenhuma."))}</div></section>
+</div></details>`;
 }
 function desenharGraficoPatrimonio() {
 const wrap = document.getElementById("chartArea");

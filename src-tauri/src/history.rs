@@ -247,25 +247,30 @@ fn aplicar_periodo_configurado(c: &Connection, user_id: &str, f: &mut Filtro) ->
 fn filtros(c: &Connection, user_id: &str, raw: &Consulta) -> Result<Filtro> {
     let mut f = Filtro { onde: vec!["i.user_id=?".into(), conta_ativa_sql("i")], params: vec![SqlValue::Text(user_id.into())] };
     aplicar_periodo_configurado(c, user_id, &mut f)?;
-    let casa = primeiro(raw, &["platform", "site"], "todas").to_lowercase();
-    if CASAS.contains(&casa.as_str()) {
-        f.onde.push("i.platform=?".into());
-        f.params.push(SqlValue::Text(casa));
-    }
-    let categoria = primeiro(raw, &["category"], "todos");
-    if !categoria.is_empty() && categoria != "todos" {
-        f.onde.push("i.category=?".into());
-        f.params.push(SqlValue::Text(categoria.into()));
-    }
-    let faixa_id = raw.get("oddsRange").map_or("undefined", |s| s.as_str());
-    if let Some(faixa) = odds::faixa(faixa_id) {
-        f.onde.push("bet_round_odd(i.odd_value)>=?".into());
-        f.params.push(SqlValue::Real(faixa.min));
-        if let Some(max) = faixa.max {
-            f.onde.push("bet_round_odd(i.odd_value)<=?".into());
-            f.params.push(SqlValue::Real(max));
+    // Casa, categoria, faixa de odds e tipo de mercado aceitam vários valores
+    // separados por vírgula ("kalshi,sxbet"). Valor único continua valendo.
+    let casas: Vec<String> =
+        lista(raw, &["platform", "site"]).into_iter().map(|c| c.to_lowercase()).filter(|c| CASAS.contains(&c.as_str())).collect();
+    em(&mut f, "i.platform", casas);
+    let categorias: Vec<String> = lista(raw, &["category"]).into_iter().filter(|c| c != "todos").collect();
+    em(&mut f, "i.category", categorias);
+    let faixas: Vec<&odds::Faixa> = lista(raw, &["oddsRange"]).iter().filter_map(|id| odds::faixa(id)).collect();
+    if !faixas.is_empty() {
+        let mut partes = Vec::new();
+        for faixa in faixas {
+            f.params.push(SqlValue::Real(faixa.min));
+            match faixa.max {
+                Some(max) => {
+                    partes.push("(bet_round_odd(i.odd_value)>=? AND bet_round_odd(i.odd_value)<=?)");
+                    f.params.push(SqlValue::Real(max));
+                }
+                None => partes.push("bet_round_odd(i.odd_value)>=?"),
+            }
         }
+        f.onde.push(format!("({})", partes.join(" OR ")));
     }
+    let tipos: Vec<String> = lista(raw, &["market"]).into_iter().filter(|t| t != "todos").collect();
+    em(&mut f, "bet_market_type(i.title_display,i.category)", tipos);
     let realizacao = raw.get("dateBasis").is_some_and(|d| d == "realization");
     let coluna = if realizacao { "i.pnl_ymd" } else { "i.start_ymd" };
     let inicio = primeiro(raw, &["start", "startYmd"], "");
@@ -298,6 +303,20 @@ fn filtros(c: &Connection, user_id: &str, raw: &Consulta) -> Result<Filtro> {
         }
     }
     Ok(f)
+}
+
+/// Valores de um filtro com vários itens separados por vírgula, sem os vazios.
+fn lista(raw: &Consulta, chaves: &[&str]) -> Vec<String> {
+    primeiro(raw, chaves, "").split(',').map(str::trim).filter(|v| !v.is_empty()).map(String::from).collect()
+}
+
+/// `coluna IN (?, ...)`, ou nada quando a lista está vazia.
+fn em(f: &mut Filtro, coluna: &str, valores: Vec<String>) {
+    if valores.is_empty() {
+        return;
+    }
+    f.onde.push(format!("{coluna} IN ({})", vec!["?"; valores.len()].join(",")));
+    f.params.extend(valores.into_iter().map(SqlValue::Text));
 }
 
 /// "Contém" no `LIKE`, com `\`, `%` e `_` do termo tratados como texto.
@@ -646,6 +665,44 @@ fn categorias(c: &Connection, user_id: &str, raw: &Consulta) -> Result<Value> {
     Ok(Value::Array(lista.collect::<rusqlite::Result<Vec<_>>>()?.into_iter().map(Value::String).collect()))
 }
 
+/// Contagem de cada opção de um filtro das Estatísticas com os demais filtros
+/// aplicados (o próprio filtro fica de fora), para a tela mostrar quantas
+/// apostas cada opção tem e apagar as que não têm nenhuma.
+fn faceta(c: &Connection, user_id: &str, raw: &Consulta, chaves: &[&str], grupo: &str) -> Result<Value> {
+    let mut sem = raw.clone();
+    for k in chaves {
+        sem.remove(*k);
+    }
+    let f = filtros(c, user_id, &sem)?;
+    let sql = format!(
+        "SELECT {grupo} AS chave,COUNT(*) AS total,COALESCE(SUM(i.pnl_value),0) AS lucroD FROM closed_bets_index i WHERE {} GROUP BY 1 ORDER BY 1",
+        f.sql()
+    );
+    let linhas = consultar_objetos(c, &sql, &f.params)?;
+    Ok(Value::Array(linhas.into_iter().filter(|l| l.get("chave").is_some_and(|v| !v.is_null() && v != "")).map(Value::Object).collect()))
+}
+
+/// Faixa de odds (o `id` de `odds::FAIXAS`) de cada aposta, em SQL.
+fn faixa_odds_sql() -> String {
+    let casos: Vec<String> = odds::FAIXAS
+        .iter()
+        .map(|f| {
+            let max = f.max.map_or(String::new(), |m| format!(" AND bet_round_odd(i.odd_value)<={m}"));
+            format!("WHEN bet_round_odd(i.odd_value)>={}{max} THEN '{}'", f.min, f.id)
+        })
+        .collect();
+    format!("CASE {} END", casos.join(" "))
+}
+
+fn facetas(c: &Connection, user_id: &str, raw: &Consulta) -> Result<Value> {
+    Ok(json!({
+        "casas": faceta(c, user_id, raw, &["platform", "site"], "i.platform")?,
+        "categorias": faceta(c, user_id, raw, &["category"], "i.category")?,
+        "mercados": faceta(c, user_id, raw, &["market"], "bet_market_type(i.title_display,i.category)")?,
+        "odds": faceta(c, user_id, raw, &["oddsRange"], &faixa_odds_sql())?,
+    }))
+}
+
 /// `periodoAnteriorFiltros()`: período de mesma duração imediatamente anterior.
 fn periodo_anterior(raw: &Consulta) -> Option<(String, String)> {
     let inicio = primeiro(raw, &["start", "startYmd"], "");
@@ -700,6 +757,9 @@ pub fn stats(c: &mut Connection, user_id: &str, raw: &Consulta) -> Result<Value>
         }
     }
     corpo.insert("categorias".into(), categorias(c, user_id, &raw)?);
+    if raw.get("includeFacets").is_some_and(|v| v == "1") {
+        corpo.insert("facetas".into(), facetas(c, user_id, &raw)?);
+    }
     Ok(Value::Object(corpo))
 }
 
@@ -1483,6 +1543,48 @@ pub fn layout(c: &Connection, user_id: &str, raw: &Consulta) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn estatisticas_com_varias_opcoes_por_filtro() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = crate::db::abrir(&dir.path().join("t.db")).unwrap();
+        let user = crate::db::usuario_local(&mut c).unwrap().id;
+        for (casa, chave, categoria, titulo, odd, pnl) in [
+            ("kalshi", "k1", "Futebol", "A vs B - A ML", 1.5, 4.0),
+            ("kalshi", "k2", "Basquete", "C vs D - Over 150.5 pontos", 2.5, -10.0),
+            ("polymarket", "p1", "Futebol", "G vs H - Over 2.5 gols", 1.05, 0.5),
+            ("polymarket", "p2", "Tênis", "I vs J - I ML", 5.5, 7.0),
+        ] {
+            c.execute(
+                "INSERT INTO closed_bets_ledger(user_id,platform,bet_key,data_json,first_seen_at,updated_at) VALUES(?,?,?,'{}','','')",
+                rusqlite::params![user, casa, chave],
+            )
+            .unwrap();
+            c.execute(
+                "INSERT INTO closed_bets_index(user_id,platform,bet_key,category,start_ymd,table_ymd,table_ts,pnl_ts,pnl_ymd,pnl_value,stake_value,odd_value,won,source_signature,metrics_ready,title_search,title_display,updated_at)
+                 VALUES(?,?,?,?,'2026-09-20','2026-09-20',1790000000000,1790000000000,'2026-09-20',?,10,?,?,'',1,?,?,'')",
+                rusqlite::params![user, casa, chave, categoria, pnl, odd, i64::from(pnl > 0.0), titulo.to_lowercase(), titulo],
+            )
+            .unwrap();
+        }
+        let consultar = |c: &mut Connection, q: &str| stats(c, &user, &ler_consulta(Some(q))).unwrap();
+        let total = |v: &Value| v["total"]["total"].as_f64().unwrap();
+        assert_eq!(total(&consultar(&mut c, "platform=kalshi")), 2.0, "valor único continua valendo");
+        assert_eq!(total(&consultar(&mut c, "platform=kalshi,polymarket&category=todos&oddsRange=todas")), 4.0);
+        assert_eq!(total(&consultar(&mut c, "category=Futebol,T%C3%AAnis")), 3.0);
+        assert_eq!(total(&consultar(&mut c, "oddsRange=1.01,2")), 2.0, "1.05 (1.01 – 1.10) e 2.5 (2.01 – 3.00)");
+        assert_eq!(total(&consultar(&mut c, "oddsRange=5")), 1.0, "faixa aberta: 5.01 ou mais");
+        assert_eq!(total(&consultar(&mut c, "market=Over")), 2.0);
+        assert_eq!(total(&consultar(&mut c, "platform=kalshi&market=ML,Over")), 2.0);
+        assert_eq!(total(&consultar(&mut c, "platform=betfair")), 4.0, "casa desconhecida não filtra, como antes");
+        // Cada opção conta as apostas com os outros filtros, sem o seu próprio.
+        let v = consultar(&mut c, "platform=kalshi&market=Over&includeFacets=1");
+        assert_eq!(total(&v), 1.0);
+        assert_eq!(v["facetas"]["casas"], json!([{ "chave": "kalshi", "total": 1, "lucroD": -10 }, { "chave": "polymarket", "total": 1, "lucroD": 0.5 }]));
+        assert_eq!(v["facetas"]["mercados"], json!([{ "chave": "ML", "total": 1, "lucroD": 4 }, { "chave": "Over", "total": 1, "lucroD": -10 }]));
+        assert_eq!(v["facetas"]["odds"], json!([{ "chave": "2", "total": 1, "lucroD": -10 }]));
+        assert!(consultar(&mut c, "platform=kalshi").get("facetas").is_none(), "só com includeFacets");
+    }
 
     #[test]
     fn pendentes_de_modalidade_kalshi() {

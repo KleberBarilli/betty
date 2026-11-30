@@ -266,6 +266,9 @@ pub fn registrar_funcoes(conn: &Connection) -> Result<()> {
     conn.create_scalar_function("bet_market_group", 2, flags, |ctx| {
         Ok(crate::breakdown::chave(&texto(ctx.get_raw(0)), &texto(ctx.get_raw(1))))
     })?;
+    conn.create_scalar_function("bet_market_type", 2, flags, |ctx| {
+        Ok(crate::breakdown::tipo_mercado(&crate::breakdown::describe(&texto(ctx.get_raw(0)), &texto(ctx.get_raw(1)))))
+    })?;
     conn.create_scalar_function("bet_summary_group", 3, flags, |ctx| {
         Ok(crate::breakdown::chave_resumo(&texto(ctx.get_raw(0)), &texto(ctx.get_raw(1)), numero(ctx.get_raw(2))))
     })?;

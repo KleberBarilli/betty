@@ -23,7 +23,7 @@ regex!(ESPACOS, r"\s+");
 regex!(LONGO_PRAZO_VERBO, r"(?i)\b(?:win|reach|qualify|advance)\b");
 regex!(COMPETICAO, r"(?i)\b(?:FIFA World Cup|World Cup|Champions League|Europa League|Conference League|Libertadores|Sudamericana|Premier League|La Liga|Serie A|Bundesliga|Ligue 1|Copa do Mundo)\b");
 regex!(ANO, r"\b(?:19|20)\d{2}(?:\s*[-/]\s*(?:\d{2}|\d{4}))?\b");
-regex!(PERIODO, r"(?i)\b(?:[12](?:st|nd) Half|[12]H|[1-4]Q|[1-4](?:st|nd|rd|th) Quarter|[1-4][º°] quarto|\d+(?:st|nd|rd|th) Period|[1-3][º°] per[ií]odo|1st \d+ Innings|[12](?:st|nd) Innings|\d+(?:st|nd|rd|th|º) (Inning|inning|set|Map)|1st Set|Set \d+|Extra Innings|Overtime|Extra Time)\b");
+regex!(PERIODO, r"(?i)\b(?:[12](?:st|nd) Half|(?:First|Second) Half|[12]H|[1-4]Q|[1-4](?:st|nd|rd|th) Quarter|[1-4][º°] quarto|\d+(?:st|nd|rd|th) Period|[1-3][º°] per[ií]odo|1st \d+ Innings|[12](?:st|nd) Innings|\d+(?:st|nd|rd|th|º) (Inning|inning|set|Map)|1st Set|Set \d+|Extra Innings|Overtime|Extra Time)\b");
 regex!(INNING_NUM, r"(?i)^(\d+)(?:st|nd|rd|th|º|°)\s+inning$");
 regex!(PRIMEIRAS_INNINGS, r"(?i)^1st \d+ innings$");
 regex!(INNINGS_PALAVRA, r"(?i)innings");
@@ -64,6 +64,14 @@ regex!(FIRST_TD, r"(?i)\bfirst TD\b");
 regex!(TOTAL_INCOMPLETO, r"(?i)^(Over|Under)\s+(\d+(?:[.,]\d+)?)$");
 regex!(VENCE, r"(?i)^.+?\s+wins?(?:\s+the)?(?:\s+(?:[12](?:st|nd) Half|[1-4](?:st|nd|rd|th) Quarter))?\s*(?:Yes|No)?$");
 regex!(VENCE_PERIODO, r"(?i)^.+?\s+(?:[12](?:st|nd) Half|[1-4](?:st|nd|rd|th) Quarter|[1-4]º quarto)\s+(?:Yes|No)$");
+regex!(JOGADOR_SIM_NAO, r"(?i)^([^-:]+?)\s+-\s+(?:Yes|No)$");
+regex!(VS_OU_V, r"(?i)\s+v(?:s\.?)?\s+");
+regex!(LAY, r"(?i)^Lay\s+(.+)$");
+regex!(NOT, r"(?i)^Not\s+(.+)$");
+regex!(TERMINA_EMPATADO, r"(?i)\bend in a draw\?");
+regex!(RESPOSTA_NAO, r"(?i)(?:—\s*N[ãa]o|\bNo)\s*$");
+regex!(TOTAL_COM_NOME, r"(?i)^Total(?:\s+(?:Goals|Points|Runs))?(?:\s+Over/Under)?(?:\s+Period(?:\s+((?:First|Second)\s+Half|[12]h))?)?\s*:\s*((?:Over|Under)\b.*)$");
+regex!(TOTAL_SEM_UNIDADE, r"(?i)^(?:(?:(?:First|Second)\s+Half|[12]H)\s+)?(?:Over|Under)\s+\d+(?:[.,]\d+)?$");
 regex!(GOVERNADOR_BR, r"\b(?:governor|governador)\s+(?:of|de|do|da)\s+(?:parana|sao paulo|rio de janeiro|minas gerais|rio grande do sul|santa catarina|bahia|pernambuco|ceara|maranhao|goias|mato grosso|espirito santo|amazonas|para|piaui|sergipe|alagoas|acre|roraima|rondonia|amapa|tocantins|rio grande do norte|paraiba|distrito federal)\b");
 
 const PAISES: &[(&str, &str)] = &[
@@ -171,8 +179,8 @@ fn periodo_canonico(periodo: &str) -> String {
     }
     let minusculo = periodo.to_lowercase();
     let fixo = match minusculo.as_str() {
-        "1h" | "1st half" => Some("1st Half"),
-        "2h" | "2nd half" => Some("2nd Half"),
+        "1h" | "1st half" | "first half" => Some("1st Half"),
+        "2h" | "2nd half" | "second half" => Some("2nd Half"),
         "extra innings" => Some("Extra Innings"),
         "overtime" => Some("Overtime"),
         "extra time" => Some("Extra Time"),
@@ -199,6 +207,82 @@ fn participantes(texto: &str) -> Vec<String> {
     VS.split(confronto(texto)).map(|t| t.trim().to_lowercase()).collect()
 }
 
+/// `matchupTeams()`: participantes aceitando "A vs B" e o "A v B" da BetDEX.
+fn times_do_confronto(texto: &str) -> Vec<String> {
+    VS_OU_V.split(confronto(texto)).map(|t| t.trim().to_lowercase()).collect()
+}
+
+/// `normalizeDetail()`: reescreve no formato comum as seleções das casas novas.
+/// - "Lay X" da BetDEX e "Not X" da SX Bet são a aposta contra X (como "X ML No");
+/// - "Total Period Second Half: Over 82.5" (Cloudbet) e "Total Goals Over/Under: Over 2.5" (BetDEX);
+/// - totais sem unidade ("Over 151.5" da SX Bet) recebem a unidade do esporte;
+/// - "Will A vs. B end in a draw? — Não" (Predict.fun) vira empate.
+fn normalizar_detalhe(detalhe: &str, texto: &str, categoria: &str) -> String {
+    let lay = LAY.captures(detalhe).map(|c| c[1].to_string());
+    let mut contra = lay.is_some();
+    let mut d = lay.unwrap_or_else(|| detalhe.to_string());
+    if let Some(alvo) = NOT.captures(&d).map(|c| c[1].to_string()) {
+        if times_do_confronto(texto).contains(&alvo.trim().to_lowercase()) {
+            d = alvo;
+            contra = true;
+        }
+    }
+    if TERMINA_EMPATADO.is_match(&d) {
+        return format!("Empate{}", if contra || RESPOSTA_NAO.is_match(&d) { " No" } else { "" });
+    }
+    if let Some(c) = TOTAL_COM_NOME.captures(&d) {
+        let metade = c.get(1).map_or(String::new(), |m| format!("{} ", m.as_str()));
+        d = format!("{metade}{}", &c[2]);
+    }
+    let unidade = match categoria {
+        "Futebol" | "Hóquei" => Some("gols"),
+        "Basquete" | "Futebol Americano" => Some("pontos"),
+        "Beisebol" => Some("runs"),
+        _ => None,
+    };
+    if let Some(u) = unidade {
+        if TOTAL_SEM_UNIDADE.is_match(&d) {
+            d = format!("{d} {u}");
+        }
+    }
+    if !contra {
+        return d;
+    }
+    if times_do_confronto(texto).contains(&d.trim().to_lowercase()) { format!("{d} ML No") } else { format!("{d} No") }
+}
+
+/// `marketType()`: tipo de mercado do filtro das Estatísticas, a partir do rótulo de `describe()`.
+pub fn tipo_mercado(rotulo: &str) -> &'static str {
+    let comeca = |prefixos: &[&str]| {
+        prefixos.iter().any(|p| {
+            rotulo.strip_prefix(p).is_some_and(|resto| !resto.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
+        })
+    };
+    if comeca(&["ML", "Advances"]) {
+        "ML"
+    } else if rotulo.contains("escanteios") {
+        "Escanteios"
+    } else if comeca(&["Over"]) {
+        "Over"
+    } else if comeca(&["Under"]) {
+        "Under"
+    } else if comeca(&["Handicap"]) {
+        "Handicap"
+    } else if comeca(&["Empate"]) {
+        "Empate"
+    } else if comeca(&["Ambas marcam"]) {
+        "Ambas marcam"
+    } else if comeca(&["Player props", "First TD"]) {
+        "Player props"
+    } else if comeca(&["Race"]) {
+        "Race"
+    } else if comeca(&["Longo prazo"]) {
+        "Longo prazo"
+    } else {
+        "Outros"
+    }
+}
+
 const CATEGORIAS_SEM_LINHA: [&str; 8] =
     ["MMA & Boxe", "Golfe", "Automobilismo", "Esports", "Críquete", "Rugby", "Vôlei", "Outros Esportes"];
 
@@ -221,13 +305,23 @@ pub fn describe(titulo: &str, categoria: &str) -> String {
         }
     }
 
-    let detalhe: &str = texto.find(" - ").map_or(texto.as_str(), |i| &texto[i + 3..]);
+    let detalhe_bruto: &str = texto.find(" - ").map_or(texto.as_str(), |i| &texto[i + 3..]);
+    let detalhe_normalizado = normalizar_detalhe(detalhe_bruto, &texto, categoria);
+    let detalhe: &str = &detalhe_normalizado;
     let periodo = PERIODO.find(detalhe).map(|m| m.as_str());
     let escopo = periodo.map_or_else(|| "Partida inteira".to_string(), periodo_canonico);
     let negativo = if NO_FINAL.is_match(detalhe) { " — No" } else { "" };
 
     if ["Futebol", "Basquete", "Beisebol"].contains(&categoria) && PROPS_JOGADOR.is_match(detalhe) {
         return "Player props".into();
+    }
+    // SX Bet: jogador para marcar touchdown ("Drew Sample - No").
+    if categoria == "Futebol Americano" {
+        if let Some(j) = JOGADOR_SIM_NAO.captures(detalhe) {
+            if !times_do_confronto(&texto).contains(&j[1].trim().to_lowercase()) {
+                return "Player props".into();
+            }
+        }
     }
     if categoria == "MMA & Boxe" {
         if let Some(m) = METODO_VITORIA.captures(detalhe) {
@@ -451,6 +545,12 @@ mod tests {
             } else if s != v["summary"].as_str().unwrap() {
                 erros.push(format!("summary [{c}] {t:?} odd {o}\n   rust {s}\n   js   {}", v["summary"].as_str().unwrap()));
             }
+            if let Some(tipo) = v.get("tipo").and_then(|x| x.as_str()) {
+                let r = tipo_mercado(&describe(t, c));
+                if r != tipo {
+                    erros.push(format!("tipo [{c}] {t:?}: rust {r} js {tipo}"));
+                }
+            }
         }
         for e in erros.iter().take(25) {
             eprintln!("{e}");
@@ -478,9 +578,37 @@ mod tests {
             ("A vs B - 7th Inning Over 0.5 runs", "Beisebol", "Over runs — Total — 7th Inning"),
             ("A vs B - Algo estranho", "Futebol", "Outros — Algo estranho"),
             ("Mercado X - Mercado não confirmado: pergunta", "Futebol", "Outros — Mercado não confirmado: pergunta"),
+            // Formatos das casas novas.
+            ("Kauno Zalgiris vs Riga FC - Not Riga FC", "Futebol", "ML — Partida inteira — No"),
+            ("Atletico Mineiro MG v CR Vasco da Gama RJ - Lay Atletico Mineiro MG", "Futebol", "ML — Partida inteira — No"),
+            ("A v B - Lay Total Goals Over/Under: Over 2.5", "Futebol", "Over gols — Total — Partida inteira — No"),
+            ("Baylor vs TCU - Over 151.5", "Basquete", "Over pontos — Total — Partida inteira"),
+            ("A vs B - Over 2.5", "Tênis", "Over 2.5 — Unidade/escopo não confirmado"),
+            ("Arkansas State vs Rice - Total Period Second Half: Over 82.5", "Basquete", "Over pontos — Total — 2nd Half"),
+            ("A vs B - Will A vs. B end in a draw? — Não", "Futebol", "Empate — Partida inteira — No"),
+            ("Bengals vs Saints - Drew Sample - No", "Futebol Americano", "Player props"),
+            ("A vs B - Not C", "Futebol", "Outros — Not C"),
         ];
         for (titulo, categoria, esperado) in casos {
             assert_eq!(describe(titulo, categoria), esperado, "{titulo} / {categoria}");
+        }
+    }
+
+    #[test]
+    fn tipos_de_mercado() {
+        for (rotulo, tipo) in [
+            ("ML — Partida inteira", "ML"),
+            ("Advances — No", "ML"),
+            ("MLB", "Outros"),
+            ("Over escanteios — Um time — Partida inteira", "Escanteios"),
+            ("Under gols — Total — 1st Half", "Under"),
+            ("Over 151.5 — Unidade/escopo não confirmado", "Over"),
+            ("Handicap de sets Negativo — Partida inteira", "Handicap"),
+            ("First TD — Partida inteira", "Player props"),
+            ("Longo prazo — Copa do Mundo 2026", "Longo prazo"),
+            ("Brasil", "Outros"),
+        ] {
+            assert_eq!(tipo_mercado(rotulo), tipo, "{rotulo}");
         }
     }
 

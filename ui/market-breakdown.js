@@ -34,9 +34,9 @@
         return `Longo prazo — ${names[competition[0].toLowerCase()] || competition[0]}${year ? ' '+year : ''}`;
       }
     }
-    const detail = text.includes(' - ') ? text.slice(text.indexOf(' - ') + 3) : text;
-    const period = detail.match(/\b(?:[12](?:st|nd) Half|[12]H|[1-4]Q|[1-4](?:st|nd|rd|th) Quarter|[1-4][º°] quarto|\d+(?:st|nd|rd|th) Period|[1-3][º°] per[ií]odo|1st \d+ Innings|[12](?:st|nd) Innings|\d+(?:st|nd|rd|th|º) (Inning|inning|set|Map)|1st Set|Set \d+|Extra Innings|Overtime|Extra Time)\b/i);
-    const canonicalPeriods = {'1h':'1st Half','2h':'2nd Half','1st half':'1st Half','2nd half':'2nd Half','extra innings':'Extra Innings','overtime':'Overtime','extra time':'Extra Time'};
+    const detail = normalizeDetail(text.includes(' - ') ? text.slice(text.indexOf(' - ') + 3) : text, text, category);
+    const period = detail.match(/\b(?:[12](?:st|nd) Half|(?:First|Second) Half|[12]H|[1-4]Q|[1-4](?:st|nd|rd|th) Quarter|[1-4][º°] quarto|\d+(?:st|nd|rd|th) Period|[1-3][º°] per[ií]odo|1st \d+ Innings|[12](?:st|nd) Innings|\d+(?:st|nd|rd|th|º) (Inning|inning|set|Map)|1st Set|Set \d+|Extra Innings|Overtime|Extra Time)\b/i);
+    const canonicalPeriods = {'1h':'1st Half','2h':'2nd Half','1st half':'1st Half','2nd half':'2nd Half','first half':'1st Half','second half':'2nd Half','extra innings':'Extra Innings','overtime':'Overtime','extra time':'Extra Time'};
     for (let n=1;n<=4;n++) {
       const name = `${n}${['','st','nd','rd','th'][n]} Quarter`;
       for (const alias of [name.toLowerCase(),`${n}q`,`${n}º quarto`,`${n}° quarto`]) canonicalPeriods[alias]=name;
@@ -54,6 +54,9 @@
     const scope = period ? (canonicalPeriods[period[0].toLowerCase()] || period[0]) : 'Partida inteira';
     const negative = /\bNo\s*$/i.test(detail) ? ' — No' : '';
     if (['Futebol','Basquete','Beisebol'].includes(category) && /\b(?:Chutes no alvo|Assistências|Strikeouts)\s+(?:O\/U|Over|Under)\s+\d/i.test(detail)) return 'Player props';
+    // SX Bet: jogador para marcar touchdown ("Drew Sample - No").
+    const namedYesNo = detail.match(/^([^-:]+?)\s+-\s+(?:Yes|No)$/i);
+    if (category === 'Futebol Americano' && namedYesNo && !matchupTeams(text).includes(namedYesNo[1].trim().toLowerCase())) return 'Player props';
     const method=detail.match(/Vitória por (nocaute|KO\/TKO|TKO|KO|finalização|decisão)\s+(Yes|No)$/i);
     if(category==='MMA & Boxe' && method)return `Método de vitória — ${method[1][0].toUpperCase()+method[1].slice(1)} — ${method[2]}`;
     if(category==='Automobilismo' && /\bPódio\s+(Yes|No)$/i.test(detail))return `Pódio — ${detail.match(/(Yes|No)$/i)[1]}`;
@@ -129,7 +132,44 @@
     // Unsupported formats stay visible rather than being silently guessed as ML.
     return `Outros — ${detail || 'Mercado não identificado'}`;
   }
+  // Participantes do confronto, aceitando "A vs B" e o "A v B" da BetDEX.
+  const matchupTeams = text => (text.includes(' - ') ? text.slice(0, text.indexOf(' - ')) : '').split(/\s+v(?:s\.?)?\s+/i).map(t => t.trim().toLowerCase());
+  const implicitTotalUnit = {'Futebol':'gols','Hóquei':'gols','Basquete':'pontos','Futebol Americano':'pontos','Beisebol':'runs'};
+  // Reescreve no formato comum as seleções das casas novas, antes da análise:
+  // - "Lay X" da BetDEX e "Not X" da SX Bet são a aposta contra X (como "X ML No");
+  // - "Total Period Second Half: Over 82.5" (Cloudbet) e "Total Goals Over/Under: Over 2.5" (BetDEX);
+  // - totais sem unidade ("Over 151.5" da SX Bet) recebem a unidade do esporte;
+  // - "Will A vs. B end in a draw? — Não" (Predict.fun) vira empate.
+  function normalizeDetail(detail, text, category) {
+    const lay = detail.match(/^Lay\s+(.+)$/i);
+    let d = lay ? lay[1] : detail;
+    let against = Boolean(lay);
+    const not = d.match(/^Not\s+(.+)$/i);
+    if (not && matchupTeams(text).includes(not[1].trim().toLowerCase())) { d = not[1]; against = true; }
+    if (/\bend in a draw\?/i.test(d)) return `Empate${against || /(?:—\s*N[ãa]o|\bNo)\s*$/i.test(d) ? ' No' : ''}`;
+    d = d.replace(/^Total(?:\s+(?:Goals|Points|Runs))?(?:\s+Over\/Under)?(?:\s+Period(?:\s+((?:First|Second)\s+Half|[12]h))?)?\s*:\s*((?:Over|Under)\b.*)$/i, (_, half, rest) => (half ? half + ' ' : '') + rest);
+    const unit = implicitTotalUnit[category];
+    if (unit && /^(?:(?:(?:First|Second)\s+Half|[12]H)\s+)?(?:Over|Under)\s+\d+(?:[.,]\d+)?$/i.test(d)) d += ' ' + unit;
+    if (!against) return d;
+    return matchupTeams(text).includes(d.trim().toLowerCase()) ? `${d} ML No` : `${d} No`;
+  }
   const key = (title, category) => JSON.stringify([String(category || 'Outros'), describe(title, category)]);
+  // Tipo de mercado do filtro das Estatísticas, a partir do rótulo de describe().
+  function marketType(label) {
+    const text = String(label || '');
+    if (/^(?:ML|Advances)\b/.test(text)) return 'ML';
+    if (/escanteios/.test(text)) return 'Escanteios';
+    if (/^Over\b/.test(text)) return 'Over';
+    if (/^Under\b/.test(text)) return 'Under';
+    if (/^Handicap\b/.test(text)) return 'Handicap';
+    if (/^Empate\b/.test(text)) return 'Empate';
+    if (/^Ambas marcam\b/.test(text)) return 'Ambas marcam';
+    if (/^(?:Player props|First TD)\b/.test(text)) return 'Player props';
+    if (/^Race\b/.test(text)) return 'Race';
+    if (/^Longo prazo\b/.test(text)) return 'Longo prazo';
+    return 'Outros';
+  }
+  const MARKET_TYPES = Object.freeze(['ML', 'Over', 'Under', 'Handicap', 'Escanteios', 'Empate', 'Ambas marcam', 'Player props', 'Race', 'Longo prazo', 'Outros']);
   function footballOrder(label) {
     const text = String(label || '');
     const corners = /escanteios/i.test(text);
@@ -156,7 +196,7 @@
   }
   function aggregateMetrics(rows) {
     const sums = {};
-    for (const field of ['total','lucroD','volumeD','lucroStake','volumeStake','wins','losses','oddSoma','oddCount','ganhoBruto','perdaBruta','pnlHoje']) {
+    for (const field of ['total','lucroD','volumeD','lucroStake','volumeStake','wins','losses','oddSoma','oddCount','ganhoBruto','perdaBruta','ganhoStake','perdaStake','pnlHoje']) {
       sums[field] = rows.reduce((sum,row) => sum + (Number(row[field]) || 0),0);
     }
     const loss = Math.abs(sums.perdaBruta);
@@ -207,5 +247,5 @@
     if (/^Handicap\b/.test(label)) return 'handicap';
     return '';
   }
-  root.BettyMarketBreakdown = Object.freeze({ describe, key, compareFootball, aggregateMetrics, expandableGroup, politicalCountry });
+  root.BettyMarketBreakdown = Object.freeze({ describe, key, marketType, MARKET_TYPES, compareFootball, aggregateMetrics, expandableGroup, politicalCountry });
 })(globalThis);

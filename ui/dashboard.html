@@ -270,77 +270,72 @@ data-on-input="aplicarFiltrosDebounced()"
 <div class="profit-calendar-caption"><span><i class="calendar-dot positive"></i>Lucro</span><span><i class="calendar-dot negative"></i>Prejuízo</span><span><i class="calendar-dot neutral"></i>Sem resultado</span><span>Resultados realizados · Horário de São Paulo</span></div>
 <section id="profitCalendarDetail" class="profit-calendar-detail" aria-label="Resultados do dia"></section>
 </section>
-<div class="stats-view" id="statsView" style="display:none;">
-<div class="stats-global-filters stats-filters-compact">
-<div class="stats-filter-control">
-<span class="stats-filter-caption">Período</span>
-<select class="stats-period-select" id="statsPeriodSelect" aria-label="Selecionar período" data-on-change="selecionarAtalhoPeriodoEstat(this.value)">
-<option value="custom">Período customizado</option>
-<option value="hoje">Hoje</option>
-<option value="7">7 dias</option>
-<option value="30">30 dias</option>
-<option value="mes">Mês atual</option>
-<option value="mesant">Mês anterior</option>
-<option value="ano">Ano atual</option>
-<option value="tudo">Tudo</option>
-</select>
-</div>
-<div class="stats-period-filter" aria-label="Datas do período">
+<div class="stats-view visao est" id="statsView" style="display:none;">
+<div class="est-filtros" role="toolbar" aria-label="Filtros das estatísticas">
+<div class="est-f" data-filtro="periodo">
+<button type="button" class="est-f-btn" id="estBtn-periodo" data-on-click="abrirFiltroEstat('periodo', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="estPop-periodo"><span class="est-f-k">Período</span><span class="est-f-v" id="estValor-periodo">Tudo</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop est-pop-periodo" id="estPop-periodo" role="dialog" aria-label="Período" hidden>
+<div class="est-atalhos" id="estAtalhosPeriodo"></div>
+<div class="est-datas" aria-label="Datas do período">
 <input type="hidden" id="statsDateStart">
-<button type="button" class="stats-date-trigger" id="statsDateStartButton" data-on-click="toggleCalendarioPeriodoEstat('start', event)" aria-label="Data inicial" aria-haspopup="dialog" aria-expanded="false"><span id="statsDateStartValue">dd/mm/aaaa</span></button>
+<button type="button" class="est-data" id="statsDateStartButton" data-on-click="toggleCalendarioPeriodoEstat('start', event)" aria-label="Data inicial" aria-haspopup="dialog" aria-expanded="false"><span class="est-data-k">De</span><span id="statsDateStartValue">dd/mm/aaaa</span></button>
 <input type="hidden" id="statsDateEnd">
-<button type="button" class="stats-date-trigger" id="statsDateEndButton" data-on-click="toggleCalendarioPeriodoEstat('end', event)" aria-label="Data final" aria-haspopup="dialog" aria-expanded="false"><span id="statsDateEndValue">dd/mm/aaaa</span></button>
-<button type="button" data-on-click="limparPeriodoEstatisticas()" title="Limpar período" aria-label="Limpar período">×</button>
-</div>
-<div class="stats-selection-controls">
-<div class="stats-filter-control">
-<span class="stats-filter-caption">Casa</span>
-<label class="filter-group native-filter-group" style="height:32px;min-width:125px;">
-<select id="statsHouseFilter" aria-label="Filtrar estatísticas por casa" data-on-change="alterarFiltroCasaEstat(this.value)">
-<option value="todas">Todas</option>
-<option value="polymarket">Polymarket</option>
-<option value="kalshi">Kalshi</option><option value="predict">Predict.fun</option><option value="sxbet">SX Bet</option><option value="cloudbet">Cloudbet</option><option value="betdex">BetDEX</option>
-</select>
-</label>
-</div>
-<div class="stats-filter-control">
-<span class="stats-filter-caption">Categoria</span>
-<label class="filter-group native-filter-group" style="height:32px;min-width:145px;">
-<select id="statsSportFilter" aria-label="Filtrar estatísticas por categoria" data-on-change="alterarFiltroEsporte(this.value)">
-<option value="todos">Todas</option>
-</select>
-</label>
-</div>
-<div class="stats-filter-control">
-<span class="stats-filter-caption">Odds</span>
-<label class="filter-group native-filter-group" style="height:32px;min-width:135px;">
-<select id="statsOddsFilter" aria-label="Filtrar estatísticas por faixa de odds" data-on-change="alterarFiltroOddsEstat(this.value)">
-<option value="todas">Todas</option>
-</select>
-</label>
+<button type="button" class="est-data" id="statsDateEndButton" data-on-click="toggleCalendarioPeriodoEstat('end', event)" aria-label="Data final" aria-haspopup="dialog" aria-expanded="false"><span class="est-data-k">Até</span><span id="statsDateEndValue">dd/mm/aaaa</span></button>
 </div>
 </div>
 </div>
-<div class="filter-chip-bar" id="statsActiveFilters"></div>
-<div class="stats-row cols-5" id="statsEstat"></div>
-<div class="metrics-extra-row" id="statsExtraMetrics"></div>
-<div class="stat-subtabs-row">
-<div class="stat-subtabs">
-<button type="button" class="stat-subtab active" data-sub="site" data-on-click="trocarSubAbaEstat('site')">Por Site</button>
-<button type="button" class="stat-subtab" data-sub="esporte" data-on-click="trocarSubAbaEstat('esporte')">Por Categoria</button>
-<button type="button" class="stat-subtab" data-sub="mercado" data-on-click="trocarSubAbaEstat('mercado')">Por Mercado</button>
-<button type="button" class="stat-subtab" data-sub="resumo" data-on-click="trocarSubAbaEstat('resumo')">Resumo</button>
+<div class="est-f" data-filtro="casa">
+<button type="button" class="est-f-btn" id="estBtn-casa" data-on-click="abrirFiltroEstat('casa', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="estPop-casa"><span class="est-f-k">Casas</span><span class="est-f-v" id="estValor-casa">Todas</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop" id="estPop-casa" role="dialog" aria-label="Casas" hidden></div>
 </div>
-<div class="stats-toolbar-actions">
-<div class="unit-toggle">
-<span class="unit-lbl" id="unitLblStake">Stake</span>
-<span class="unit-switch on" id="unitSwitch" data-on-click="alternarUnidadeEstat()" title="Alterna entre dólar ($) e unidades de stake (u)"><span class="unit-knob"></span></span>
-<span class="unit-lbl active" id="unitLblDolar">Dólar</span>
+<div class="est-f" data-filtro="categoria">
+<button type="button" class="est-f-btn" id="estBtn-categoria" data-on-click="abrirFiltroEstat('categoria', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="estPop-categoria"><span class="est-f-k">Categorias</span><span class="est-f-v" id="estValor-categoria">Todas</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop" id="estPop-categoria" role="dialog" aria-label="Categorias" hidden></div>
+</div>
+<div class="est-f" data-filtro="mercado">
+<button type="button" class="est-f-btn" id="estBtn-mercado" data-on-click="abrirFiltroEstat('mercado', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="estPop-mercado"><span class="est-f-k">Mercados</span><span class="est-f-v" id="estValor-mercado">Todos</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop" id="estPop-mercado" role="dialog" aria-label="Tipos de mercado" hidden></div>
+</div>
+<div class="est-f" data-filtro="odds">
+<button type="button" class="est-f-btn" id="estBtn-odds" data-on-click="abrirFiltroEstat('odds', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="estPop-odds"><span class="est-f-k">Odds</span><span class="est-f-v" id="estValor-odds">Todas</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop" id="estPop-odds" role="dialog" aria-label="Faixas de odds" hidden></div>
+</div>
+<button type="button" class="est-limpar" id="estLimparFiltros" data-on-click="limparFiltrosEstat()" hidden>Limpar filtros</button>
+<div class="seg est-unidade" role="group" aria-label="Unidade dos valores">
+<button type="button" class="on" data-unidade="dolar" data-on-click="definirUnidadeEstat('dolar')" title="Valores em dólar" aria-pressed="true">US$</button>
+<button type="button" data-unidade="stake" data-on-click="definirUnidadeEstat('stake')" title="Valores em unidades de stake, conforme a stake de cada casa" aria-pressed="false">Stake (u)</button>
 </div>
 </div>
-<div class="date-popup" id="statsDatePopup" role="dialog" aria-label="Selecionar período das estatísticas"></div>
+<section class="visao-faixa est-faixa" id="statsEstat" aria-label="Indicadores"></section>
+<div class="visao-cols est-cols">
+<section class="visao-grupo" aria-labelledby="estResultadoTitulo">
+<h2 class="visao-grupo-t" id="estResultadoTitulo">Resultado</h2>
+<div class="visao-linhas" id="estResultado"></div>
+</section>
+<section class="visao-grupo" aria-labelledby="estRiscoTitulo">
+<h2 class="visao-grupo-t" id="estRiscoTitulo">Risco</h2>
+<div class="visao-linhas" id="statsExtraMetrics"></div>
+</section>
+<section class="visao-grupo est-evolucao" aria-labelledby="estEvolucaoTitulo">
+<div class="visao-grupo-t est-grupo-t"><h2 id="estEvolucaoTitulo">Evolução</h2>
+<div class="seg seg-mini" role="group" aria-label="Agrupar a evolução">
+<button type="button" data-escala="semana" data-on-click="trocarEscalaEvolucaoEstat('semana')" aria-pressed="false">Semana</button>
+<button type="button" class="on" data-escala="mes" data-on-click="trocarEscalaEvolucaoEstat('mes')" aria-pressed="true">Mês</button>
+</div></div>
+<div id="estEvolucao"></div>
+</section>
+</div>
+<div class="est-abas">
+<div class="seg" role="tablist" aria-label="Detalhamento">
+<button type="button" role="tab" class="on" data-sub="site" data-on-click="trocarSubAbaEstat('site')" aria-selected="true">Por casa</button>
+<button type="button" role="tab" data-sub="esporte" data-on-click="trocarSubAbaEstat('esporte')" aria-selected="false">Por categoria</button>
+<button type="button" role="tab" data-sub="mercado" data-on-click="trocarSubAbaEstat('mercado')" aria-selected="false">Por mercado</button>
+<button type="button" role="tab" data-sub="resumo" data-on-click="trocarSubAbaEstat('resumo')" aria-selected="false">Resumo</button>
+</div>
+<span class="est-dica" id="estDica"></span>
 </div>
 <div id="statsSubContent"></div>
+<div class="date-popup" id="statsDatePopup" role="dialog" aria-label="Selecionar período das estatísticas"></div>
 </div>
 <div class="config-view" id="configView" style="display:none;">
 <div class="config-card" id="connectionsCard">
