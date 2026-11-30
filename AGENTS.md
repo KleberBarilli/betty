@@ -113,7 +113,7 @@ procure texto em português na tela.
 - Mensagens de commit em português, curtas, dizendo o que muda para quem usa
   ("Soma todas as casas conectadas no patrimônio").
 - Commit, push e release só quando pedidos.
-- O trabalho acontece em `migracao-rust`; `main` recebe o mesmo commit, sem PR.
+- O trabalho acontece direto na `main`, sem PR.
 
 ## Publicar uma versão
 
@@ -123,7 +123,7 @@ o app instalado se atualiza.
 1. Atualize o número em `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` e
    `src-tauri/Cargo.lock`, num commit separado: `Versão X.Y.Z`.
 2. Rode `cargo test` e os dois testes do Node; depois, `cargo tauri build`.
-3. Envie a branch: `git push origin migracao-rust migracao-rust:main`.
+3. Envie a branch: `git push origin main`.
 4. Crie a release `vX.Y.Z`, título `Betty X.Y.Z`, marcada como `--latest`, com
    o instalador de `src-tauri/target/release/bundle/nsis/`. O atualizador exige
    um arquivo terminado em `_x64-setup.exe` com o SHA-256 (`digest`) do GitHub.
