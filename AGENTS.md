@@ -1,11 +1,83 @@
 # Betty: instruções para agentes
 
+App de Windows que reúne posições, histórico e estatísticas de apostas da
+Polymarket, Kalshi, Predict.fun, SX Bet, Cloudbet e BetDEX. Rust + Tauri 2 +
+WebView2, SQLite e interface em HTML, CSS e JavaScript puros.
+
+O app se chama **Betty**. Nomes antigos (MyBettys) só aparecem no código que
+migra dados da versão anterior.
+
+## Mapa do repositório
+
+| Caminho | O que tem |
+|---|---|
+| `src-tauri/src/` | Backend. Cada módulo começa com um comentário `//!` que explica o papel dele. |
+| `ui/` | Interface, sem npm e sem etapa de build. |
+| `ferramentas/validacao/` | Testes da interface, oráculos e medições. |
+| `docs/desempenho.md` | Plano de desempenho, como validar e armadilhas conhecidas. Leia antes de mexer em banco, ledger, índice ou abertura. |
+
+## Comandos
+
+Os comandos do Cargo rodam em `src-tauri/`; os do Node, na raiz.
+
+```powershell
+cargo test
+```
+
+```powershell
+cargo run
+```
+
+```powershell
+cargo tauri build
+```
+
+Rode a cada mudança no `ui/dashboard.js`:
+
+```powershell
+node ferramentas/validacao/teste_abertura.mjs ui
+```
+
+```powershell
+node ferramentas/validacao/teste_versoes.mjs ui
+```
+
+## Regras que não podem quebrar
+
+- **Só leitura nas casas.** O Betty consulta saldo e apostas e nunca envia,
+  altera ou cancela apostas.
+- **Credenciais** ficam cifradas no computador da pessoa, com a chave no Cofre
+  de Credenciais do Windows. Nunca as grave em texto puro, log ou commit. Não
+  há servidor próprio nem telemetria.
+- **Dados financeiros são reais.** Teste numa cópia do banco, nunca no
+  original, e apague as cópias, despejos e capturas no fim.
+- **Regras duplicadas.** Várias regras (título, categoria, índice, datas, PnL)
+  existem em JS na interface e em Rust no backend, e os dois lados precisam dar
+  o mesmo resultado. Mudou um, mude o outro e compare com um oráculo
+  (`docs/desempenho.md`, seção "Como validar").
+- **Otimização não muda comportamento.** Títulos, categorias, datas, PnL,
+  índice e ledger continuam idênticos.
+- **CSP.** Nada de script nem `onclick=` inline: ações no HTML usam
+  `data-on-click` e afins, tratados por `ui/acoes.js`.
+
+## Cuidados no ambiente
+
+- **Não abra o app nem outras janelas sem combinar antes.** Quem usa a máquina
+  pode estar no meio de outra coisa. Prefira testes sem interface.
+- Para abrir um build de teste sem mexer no app instalado, siga
+  `docs/desempenho.md` (outro identificador e `BETTY_DATA_DIR`).
+- Não rode `cargo fmt` no projeto: o código não segue o formato padrão do
+  rustfmt e o diff tomaria o repositório inteiro. Siga o estilo do arquivo.
+- O repositório usa `core.autocrlf=true`: confira os finais de linha antes do
+  commit se um script regravou arquivos.
+
 ## Idioma da interface (obrigatório)
 
 O Betty tem interface em **português (pt-BR) e inglês (en)**, escolhida em
 Configurações. A pessoa vê tudo no idioma que escolheu: com inglês
 selecionado, **nenhum texto em português pode aparecer**, nem em títulos de
-apostas, seleções, avisos ou mensagens de erro.
+apostas, seleções, avisos ou mensagens de erro. A única exceção são as notas de
+versão, sempre em inglês (ver [Notas de versão](#notas-de-versão)).
 
 Como funciona:
 
@@ -36,7 +108,47 @@ Antes de terminar qualquer mudança visível, confira os dois idiomas: troque
 para inglês em Configurações (ou rode `tTitulo`/`tMsg` com `idioma = 'en'`) e
 procure texto em português na tela.
 
-## Nome do app
+## Git
 
-O app se chama **Betty**. Nomes antigos (MyBettys) só aparecem no código que
-migra dados da versão anterior.
+- Mensagens de commit em português, curtas, dizendo o que muda para quem usa
+  ("Soma todas as casas conectadas no patrimônio").
+- Commit, push e release só quando pedidos.
+- O trabalho acontece em `migracao-rust`; `main` recebe o mesmo commit, sem PR.
+
+## Publicar uma versão
+
+"Gerar a nova versão e subir" significa publicar uma release no GitHub, por onde
+o app instalado se atualiza.
+
+1. Atualize o número em `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` e
+   `src-tauri/Cargo.lock`, num commit separado: `Versão X.Y.Z`.
+2. Rode `cargo test` e os dois testes do Node; depois, `cargo tauri build`.
+3. Envie a branch: `git push origin migracao-rust migracao-rust:main`.
+4. Crie a release `vX.Y.Z`, título `Betty X.Y.Z`, marcada como `--latest`, com
+   o instalador de `src-tauri/target/release/bundle/nsis/`. O atualizador exige
+   um arquivo terminado em `_x64-setup.exe` com o SHA-256 (`digest`) do GitHub.
+5. Confira com `gh release view vX.Y.Z`.
+
+## Notas de versão
+
+**Sempre em inglês, simples e objetivas.** O texto aparece na janela de
+atualização do app, para quem usa o Betty em qualquer idioma.
+
+- Só uma seção, `## What's new`, com um item por mudança que a pessoa percebe.
+- Cada item em uma ou duas frases curtas: o que mudou, com um exemplo se ajudar.
+- Sem introdução, sem versão repetida em português e sem instruções de
+  instalação (elas já estão no README).
+- Sem detalhes internos (arquivos, funções, refatorações, testes).
+- Avise só o que exige ação ou atenção da pessoa (ex.: uma chave de API que
+  também permite apostar).
+- Nomes de tela e botões como aparecem na interface em inglês
+  ("**Connections**").
+
+Modelo:
+
+```markdown
+## What's new
+
+- **Predict.fun spreads** bet on the other team now show that team's line (e.g. "Jaguars +1.5").
+- **Portfolio** now adds up every connected platform.
+```
