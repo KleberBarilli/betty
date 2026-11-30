@@ -1982,7 +1982,7 @@ titleDisplay: titulo, titleVersion: versaoTituloConfirmado(d,titulo)
 // A categoria é um campo derivado do índice SQL. Quando a regra de
 // classificação muda, reindexamos o ledger canônico uma única vez para que
 // Histórico, Dashboard, Estatísticas e CSV passem a mostrar a mesma modalidade.
-const VERSAO_INDICE_CATEGORIA = "11";
+const VERSAO_INDICE_CATEGORIA = "12";
 // Títulos são dados derivados do ledger, assim como a categoria. Esta versão
 // permite corrigir somente title_display/title_search uma única vez, sem tocar
 // em datas, PnL, stakes, métricas ou classificação já persistida.
@@ -6266,7 +6266,7 @@ if (/^KX(?:F1|NASCAR|MOTOGP|INDY)/.test(t)) return "Automobilismo";
 if (/^KX(?:LOL|CSGO|CS2|DOTA|VALORANT|ESPORT)/.test(t)) return "Esports";
 if (/^KX(?:CRICKET|IPL)/.test(t)) return "Críquete";
 if (/^KX(?:RUGBY|NRL|SIXNATIONS)/.test(t)) return "Rugby";
-if (/^(?:KX)?(?:AFCON|CLUBF|EPL|BUNDES|LIGUE|EREDIV|SERIEA|SERIEB|SERIEC|PERLIGA|ASEAN|UEL|UECL|UCLW?|LIBERTADOR|SULAMERICAN|COPADOBRASIL|BRASILEIRO|SAUDI|SPL|LALIGA|MLS|NWSL|CHNSL|WORLDCUP|U20WWC|ARGNACB|DIMAYOR|BOLPDIV|LEAGUESCUP|GRECUP|SRBSL|DFBPOKAL|COPPAITALIA|ETTAN|SCOCUP|SVKCUP|USL|J[123]?LEAGUE|EFLCUP|LIGAEXP|EL1|FL1)/.test(t)) return "Futebol";
+if (/^(?:KX)?(?:AFCON|CLUBF|EPL|BUNDES|LIGUE|EREDIV|SERIEA|SERIEB|SERIEC|PERLIGA|ASEAN|UEL|UECL|UCLW?|LIBERTADOR|SULAMERICAN|COPADOBRASIL|BRASILEIRO|SAUDI|SPL|LALIGA|MLS|NWSL|CHNSL|WORLDCUP|U20WWC|ARGNACB|DIMAYOR|BOLPDIV|LEAGUESCUP|GRECUP|SRBSL|DFBPOKAL|COPPAITALIA|ETTAN|SCOCUP|SVKCUP|USL|J[123]?LEAGUE|EFLCUP|LIGAEXP|EL1|FL1|LVAVIR)/.test(t)) return "Futebol";
 // Nos slugs esportivos da Polymarket, o prefixo `bk` identifica a liga de
 // basquete (bkarg, bkbsl, bkeurocup, bkfiba...). Só é usado como fallback
 // quando o Gamma não disponibiliza o metadado oficial do evento.
