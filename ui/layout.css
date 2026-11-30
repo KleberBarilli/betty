@@ -733,6 +733,142 @@ body.view-estatisticas .stats-view.est { display: flex; flex-direction: column; 
   .est-tabela td.nome { max-width: 220px; }
 }
 
+/* ---------- Histórico ---------- */
+/* Mesmo padrão das Estatísticas: filtros em botões, números soltos na faixa;
+   moldura só na tabela e no calendário. A barra vale para Lista e Calendário. */
+body:not([data-secao="historico"]) #historicoTopo { display: none !important; }
+/* Mais específica que a regra de Posições em dashboard.css (`#toolbarSection.posicoes-mode`). */
+html body[data-secao="historico"] div#toolbarSection.toolbar.toolbar { display: none !important; }
+body[data-betty-view="calendario"] #histFaixa { display: none; }
+.hist { gap: 18px; }
+.hist-busca {
+  flex: 0 1 230px;
+  min-width: 150px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+}
+.hist-busca::placeholder { color: var(--muted-2); }
+.hist-busca:focus { outline: none; border-color: var(--accent); }
+.hist-filtros .est-f[hidden] { display: none; }
+.hist-direita { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.hist-direita .est-unidade { margin-left: 0; }
+.hist-csv { position: relative; }
+.hist-csv-btn svg { width: 15px; height: 15px; flex: none; color: var(--muted); }
+.hist-csv-btn span { font-weight: 650; }
+.hist-csv-pop { width: 340px; padding: 10px; }
+.hist-csv-t { padding: 2px 4px 8px; font-size: 0.86rem; font-weight: 700; }
+.hist-csv-op { display: flex; align-items: flex-start; gap: 10px; padding: 9px 8px; border-radius: 8px; cursor: pointer; }
+.hist-csv-op:hover { background: var(--hover); }
+.hist-csv-op input { flex: none; margin: 3px 0 0; accent-color: var(--accent); }
+.hist-csv-op span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.hist-csv-op b { font-size: 0.82rem; font-weight: 650; }
+.hist-csv-op small { color: var(--muted); font-size: 0.74rem; line-height: 1.4; overflow-wrap: anywhere; }
+.hist-csv-acoes { display: flex; justify-content: flex-end; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--border-soft); }
+.hist-csv-baixar {
+  min-height: 34px;
+  padding: 0 16px;
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.hist-csv-baixar:hover { background: color-mix(in srgb, var(--accent) 86%, #fff); }
+.hist-csv-baixar:disabled { opacity: 0.6; cursor: default; }
+.date-grid .day.in-range { background: var(--accent-soft); }
+
+/* Marca de resultado: ganha, perdida, devolvida */
+.hist-marca { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.hist-marca.win { background: var(--pos); }
+.hist-marca.loss { background: var(--danger); }
+.hist-marca.void { box-shadow: inset 0 0 0 1.5px var(--muted); }
+.hist-res { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; background: var(--card-2); color: var(--muted); font-size: 0.74rem; font-weight: 650; }
+.hist-res.win { background: var(--pos-soft); color: var(--pos); }
+.hist-res.loss { background: var(--danger-soft); color: var(--danger); }
+
+/* Tabela: a regra genérica de `table`/`td` (dashboard.css) fixa colunas iguais e corta o texto. */
+.hist-tabela-rolagem { overflow-x: auto; }
+.hist-tabela { width: 100%; min-width: 900px; border-collapse: collapse; table-layout: auto; font-size: 0.84rem; font-variant-numeric: tabular-nums; }
+.hist-tabela thead { background: transparent; }
+.hist-tabela th {
+  height: 38px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-2);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.hist-tabela th button { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.hist-tabela th button:hover, .hist-tabela th.ordenada { color: var(--text); }
+.hist-tabela td { height: 48px; padding: 6px 12px; border-top: 0; border-bottom: 1px solid var(--border-soft); overflow: visible; text-overflow: clip; white-space: nowrap; vertical-align: middle; }
+.hist-tabela th.h-num, .hist-tabela td.h-num { text-align: right; }
+.hist-tabela td.h-num.b { font-weight: 650; }
+.hist-tabela .mu { color: var(--muted); }
+.hist-tabela .pos { color: var(--pos); }
+.hist-tabela .neg { color: var(--danger); }
+.hist-tabela td.h-data { width: 1%; color: var(--muted); }
+.hist-tabela td.h-casa { width: 1%; }
+.hist-casa { display: inline-flex; align-items: center; gap: 8px; font-weight: 550; }
+.hist-casa .casa-logo { width: 20px; height: 20px; border-radius: 5px; }
+/* max-width 0 + largura em %: o texto longo corta com reticências sem alargar a tabela. */
+.hist-tabela td.h-jogo { width: 34%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hist-tabela td.h-aposta { width: 26%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hist-tabela td.h-jogo a, .hist-tabela td.h-aposta a { display: block; overflow: hidden; color: var(--text); text-decoration: none; text-overflow: ellipsis; }
+.hist-tabela td.h-jogo a { font-weight: 600; }
+.hist-tabela td a:hover { color: var(--accent); }
+.hist-cat { display: flex; align-items: center; gap: 5px; margin-top: 2px; color: var(--muted); font-size: 0.72rem; }
+.hist-cat .category-icon { width: 13px; height: 13px; margin: 0; }
+.hist-tabela td.h-res { width: 1%; }
+.hist-tabela tbody tr.hist-linha:hover td { background: var(--hover); }
+.hist-tabela tr.hist-dia td { height: auto; padding: 9px 12px; border-bottom: 1px solid var(--border); background: var(--sidebar-bg); }
+.hist-dia-linha { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: 0.8rem; }
+.hist-dia-linha strong { font-weight: 700; }
+.hist-dia-tot { margin-left: auto; color: var(--muted); }
+.hist-dia-tot b { color: var(--text); font-weight: 650; }
+.hist-dia-tot b.pos { color: var(--pos); }
+.hist-dia-tot b.neg { color: var(--danger); }
+.hist-tabela tr.linha-vazia td { height: auto; white-space: normal; }
+
+/* Calendário: controles no estilo dos filtros e faixa de números do mês */
+.profit-calendar-month-field > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.profit-calendar .calendar-control, .profit-calendar-filters .profit-calendar-month-button {
+  min-height: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--card);
+  font-size: 0.8rem;
+}
+.profit-calendar .calendar-control:hover:not(:disabled), .profit-calendar-filters .profit-calendar-month-button:hover { background: var(--card); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.profit-calendar-filters .profit-calendar-month-button { padding: 0 12px; }
+.profit-calendar-summary { margin: 0 0 18px -20px; }
+.calendar-detail-acoes { display: flex; align-items: center; gap: 12px; padding: 12px 18px 14px; border-top: 1px solid var(--border-soft); color: var(--muted); font-size: 0.76rem; }
+
+/* Estatísticas: "Ver no Histórico" */
+.est-tabela-cab .est-ver-todas { margin-left: auto; }
+.est-ver-todas, .est-ver { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 0.76rem; font-weight: 600; cursor: pointer; }
+.est-ver-todas:hover, .est-ver:hover { color: var(--text); }
+.est-nome-linha { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; }
+.est-ver { opacity: 0; }
+.est-tabela tr:hover .est-ver, .est-ver:focus-visible { opacity: 1; }
+
+@media (max-width: 900px) {
+  .hist-busca { flex: 1 1 100%; }
+  .hist-direita { margin-left: 0; }
+}
+
 /* ---------- Conexões e Configurações ---------- */
 #connectionGrid .connection-card, #configView .stake-platform-card {
   border-radius: 12px !important;
@@ -753,10 +889,6 @@ body.view-estatisticas .stats-view.est { display: flex; flex-direction: column; 
   color: var(--text) !important;
 }
 #connectionGrid .btn-save:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)) !important; }
-.calendar-metric .stat-icon { display: none !important; }
-.calendar-metric { border-radius: 12px !important; background: var(--card) !important; }
-.calendar-metric .stat-body .label { color: var(--muted-2) !important; font-size: 0.68rem !important; letter-spacing: 0.07em; }
-.calendar-metric .stat-body .value { font: 700 1.45rem/1.2 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif !important; }
 
 /* ---------- Estados: aviso, painel de sync, vazio e carregando ---------- */
 .stale-banner {

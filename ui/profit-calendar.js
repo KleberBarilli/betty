@@ -42,10 +42,17 @@ function txCalendario(texto, vars) {
 
 const profitCalendarState = {
   month: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7),
-  house: 'todas', unit: 'usd', selected: null, data: null, key: '', version: -1, request: 0, detailRequest: 0, detailCollapsed: true
+  unit: 'usd', selected: null, data: null, key: '', version: -1, request: 0, detailRequest: 0, detailCollapsed: true
 };
+// Os filtros do calendário são os do Histórico (historico.js).
+function profitCalendarParams(extra = {}) {
+  carregarFiltrosHist();
+  const params = parametrosFiltroHist();
+  for (const [k, v] of Object.entries(extra)) params.set(k, v);
+  return params;
+}
 function profitCalendarKey() {
-  return JSON.stringify([profitCalendarState.month,profitCalendarState.house,BETTY_USER?.id||'local',versaoLeituraHistorico(),chavePeriodoFechadasConfigurado()]);
+  return JSON.stringify([profitCalendarState.month,profitCalendarParams().toString(),BETTY_USER?.id||'local',versaoLeituraHistorico(),chavePeriodoFechadasConfigurado()]);
 }
 let profitCalendarPickerYear;
 function fecharSeletorMesProfit(focus = false) {
@@ -141,12 +148,6 @@ function irHojeProfit() {
   profitCalendarState.selected = today;
   renderProfitCalendar();
 }
-function alterarCasaProfit(house) { profitCalendarState.house = house; renderProfitCalendar(); }
-function alterarUnidadeProfit(unit) {
-  profitCalendarState.unit = unit;
-  pintarProfitCalendar();
-  renderProfitCalendarDetail();
-}
 function profitCalendarStatus(message, retry = false) {
   const el = document.getElementById('profitCalendarStatus');
   el.textContent = message;
@@ -163,7 +164,7 @@ async function prepararProfitCalendar() {
   if(state.prepared?.key===key && state.prepared.scope===scope)return state.prepared.data;
   let pending=state.pending;
   if(!pending || pending.key!==key || pending.version!==version){
-    const params=new URLSearchParams({month:state.month,platform:state.house});
+    const params=profitCalendarParams({month:state.month});
     const promise=fetch(urlLeituraHistorico('/api/history/closed/calendar?'+params),{cache:'no-store'}).then(async response=>{
       if(!response.ok)throw new Error('Calendar HTTP '+response.status);
       const data=await response.json();if(!data?.ok || !Array.isArray(data.days))throw new Error('Invalid calendar');return data;
@@ -199,7 +200,7 @@ async function renderProfitCalendar(opcoes = {}) {
     if(!opcoes.forcar && state.prepared?.key===key && state.prepared.version===version && state.prepared.scope===escopoConsultaPosicoes()) {
       state.pending={key,version,promise:Promise.resolve(state.prepared.data)};
     }
-    const params = new URLSearchParams({ month: state.month, platform: state.house });
+    const params = profitCalendarParams({ month: state.month });
     pending = state.pending;
     if (!pending || pending.key !== key || pending.version !== version) {
       const promise = (async()=>{
@@ -235,7 +236,7 @@ async function renderProfitCalendar(opcoes = {}) {
 }
 function profitCalendarConfirmedStatus() {
   const data=profitCalendarState.data,missing=Number(data?.missingDates)||0;
-  profitCalendarStatus(txCalendario(data?.days.length ? 'Selecione um dia para ver as apostas e os indicadores.' : 'Nenhuma aposta fechada neste mês para a casa selecionada.') + (missing ? ' ' + txCalendario('{n} posição(ões) no histórico sem data de realização; fora do calendário.', { n: missing }) : ''));
+  profitCalendarStatus(txCalendario(data?.days.length ? 'Selecione um dia para ver as apostas e os indicadores.' : (filtrosHistAtivos() ? 'Nenhuma aposta fechada neste mês com estes filtros.' : 'Nenhuma aposta fechada neste mês.')) + (missing ? ' ' + txCalendario('{n} posição(ões) no histórico sem data de realização; fora do calendário.', { n: missing }) : ''));
 }
 function pintarProfitCalendar() {
   const state = profitCalendarState;
@@ -245,12 +246,21 @@ function pintarProfitCalendar() {
   document.getElementById('profitCalendarMonthLabel').textContent = profitCalendarDate(state.month + '-01', {month:'long',year:'numeric'});
   const days = ready ? state.data.days : [];
   const summary = BettyProfitCalendar.summary(days, state.unit);
-  const metric = (icon, color, label, value, sub = '', tone = '') => `<div class="stat-card calendar-metric"><div class="stat-icon ${color}" aria-hidden="true">${icon}</div><div class="stat-body"><div class="label">${label}</div><div class="value ${tone}">${ready ? value : '—'}</div>${sub ? `<div class="sub">${ready ? sub : txCalendario('Aguardando histórico')}</div>` : ''}</div></div>`;
+  // Faixa de números do mês, no padrão da Visão geral (sem cartões).
+  const tons = { positive: 'pos', negative: 'neg', neutral: '' };
+  const cell = (label, value, sub = '', tone = '') => `<div class="fx"><div class="k">${label}</div><div class="v2 ${ready ? tons[tone] || '' : 'mu'}">${ready ? value : '—'}</div>${sub ? `<div class="sm mu">${ready ? sub : txCalendario('Aguardando histórico')}</div>` : ''}</div>`;
+  const comApostas = days.filter(day => Number(day.total) > 0);
+  const melhor = comApostas.reduce((a, b) => !a || profitCalendarValue(b) > profitCalendarValue(a) ? b : a, null);
+  const pior = comApostas.reduce((a, b) => !a || profitCalendarValue(b) < profitCalendarValue(a) ? b : a, null);
+  const dia = row => row ? profitCalendarDate(row.chave, { day: 'numeric', month: 'short' }).replace('.', '') : '';
+  const lucroMes = profitCalendarValue(summary);
   document.getElementById('profitCalendarSummary').innerHTML =
-    metric(ICONS.trendUp, profitCalendarValue(summary) < 0 ? 'red' : 'green', txCalendario('Lucro do mês'), profitCalendarAmount(profitCalendarValue(summary), true), txCalendario('{positivos} dias positivos · {negativos} negativos', { positivos: summary.green, negativos: summary.red }), profitCalendarTone(profitCalendarValue(summary))) +
-    metric(ICONS.percent, 'info', 'ROI', summary.roi.toFixed(2) + '%', txCalendario('Lucro / volume em US$')) +
-    metric(ICONS.db, 'blue', txCalendario('Volume'), profitCalendarAmount(profitCalendarValue(summary, true)), txCalendario(summary.total === 1 ? '{n} aposta fechada' : '{n} apostas fechadas', { n: summary.total })) +
-    metric(ICONS.target, 'purple', txCalendario('Taxa de acerto'), summary.taxaAcerto.toFixed(1) + '%', txCalendario('{ganhas} ganhas · {perdidas} perdidas', { ganhas: summary.wins, perdidas: summary.losses }));
+    cell(txCalendario('Lucro do mês'), profitCalendarAmount(lucroMes, true), txCalendario('{positivos} dias positivos · {negativos} negativos', { positivos: summary.green, negativos: summary.red }), profitCalendarTone(lucroMes)) +
+    cell(txCalendario('Apostas'), summary.total.toLocaleString(globalThis.BettyI18n?.locale || 'pt-BR'), txCalendario('{ganhas} ganhas · {perdidas} perdidas', { ganhas: summary.wins, perdidas: summary.losses })) +
+    cell(txCalendario('Taxa de acerto'), summary.total ? summary.taxaAcerto.toFixed(1) + '%' : '—') +
+    cell('ROI', (summary.roi > 0 ? '+' : '') + summary.roi.toFixed(2) + '%', txCalendario('Lucro / volume em US$'), profitCalendarTone(summary.roi)) +
+    cell(txCalendario('Volume'), profitCalendarAmount(profitCalendarValue(summary, true))) +
+    cell(txCalendario('Melhor dia'), melhor ? `<span class="${tons[profitCalendarTone(profitCalendarValue(melhor))]}">${profitCalendarAmount(profitCalendarValue(melhor), true)}</span>` : '—', melhor ? txCalendario('{melhor} · pior {pior} em {dia}', { melhor: dia(melhor), pior: profitCalendarAmount(profitCalendarValue(pior), true), dia: dia(pior) }) : '');
   const byDay = new Map(days.map(day => [day.chave, day]));
   const today = ymdBrasil(new Date());
   const dates = BettyProfitCalendar.monthDays(state.month);
@@ -286,7 +296,7 @@ async function renderProfitCalendarDetail(page = 1) {
   const el = document.getElementById('profitCalendarDetail');
   if (!day || state.key !== key || !state.data) { el.replaceChildren(); return; }
   const row = state.data.days.find(row => row.chave === day), pnl = profitCalendarValue(row);
-  el.innerHTML = `<details class="calendar-day-details" ${state.detailCollapsed ? '' : 'open'}><summary class="calendar-detail-heading"><span class="calendar-detail-chevron" aria-hidden="true">›</span><div><h3>${profitCalendarDate(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h3><p>${txCalendario(row?.total === 1 ? '{n} aposta fechada' : '{n} apostas fechadas', { n: row?.total || 0 })}${row?.total ? ' · ' + txCalendario('Volume {volume} · ROI {roi}% · Acerto {acerto}%', { volume: profitCalendarAmount(profitCalendarValue(row, true)), roi: Number(row.roi).toFixed(2), acerto: Number(row.taxaAcerto).toFixed(1) }) : ''}</p></div><span class="calendar-detail-toggle"><span class="calendar-collapse-label">${txCalendario('Recolher apostas')}</span><span class="calendar-expand-label">${txCalendario('Mostrar apostas')}</span></span><strong class="${profitCalendarTone(pnl)}">${profitCalendarAmount(pnl, true)}</strong></summary><div id="profitCalendarDayRows" aria-live="polite"></div></details>`;
+  el.innerHTML = `<details class="calendar-day-details" ${state.detailCollapsed ? '' : 'open'}><summary class="calendar-detail-heading"><span class="calendar-detail-chevron" aria-hidden="true">›</span><div><h3>${profitCalendarDate(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h3><p>${txCalendario(row?.total === 1 ? '{n} aposta fechada' : '{n} apostas fechadas', { n: row?.total || 0 })}${row?.total ? ' · ' + txCalendario('Volume {volume} · ROI {roi}% · Acerto {acerto}%', { volume: profitCalendarAmount(profitCalendarValue(row, true)), roi: Number(row.roi).toFixed(2), acerto: Number(row.taxaAcerto).toFixed(1) }) : ''}</p></div><span class="calendar-detail-toggle"><span class="calendar-collapse-label">${txCalendario('Recolher apostas')}</span><span class="calendar-expand-label">${txCalendario('Mostrar apostas')}</span></span><strong class="${profitCalendarTone(pnl)}">${profitCalendarAmount(pnl, true)}</strong></summary><div id="profitCalendarDayRows" aria-live="polite"></div></details>${row?.total ? `<div class="calendar-detail-acoes"><button type="button" class="calendar-control" data-on-click="verDiaNaListaHist('${day}')">${txCalendario('Ver na lista')}</button><span>${txCalendario('Abre a lista com este dia e os mesmos filtros.')}</span></div>` : ''}`;
   el.querySelector('details').ontoggle = event => { state.detailCollapsed = !event.currentTarget.open; };
   const rowsEl = document.getElementById('profitCalendarDayRows');
   if (!row?.total) { rowsEl.innerHTML = `<p class="calendar-detail-empty">${txCalendario('Nenhuma aposta fechada neste dia.')}</p>`; return; }
@@ -294,7 +304,7 @@ async function renderProfitCalendarDetail(page = 1) {
   rowsEl.textContent = txCalendario('Carregando apostas…');
   const version = versaoLeituraHistorico();
   try {
-    const params = new URLSearchParams({ day, platform: state.house, page: String(page), pageSize: '10' });
+    const params = profitCalendarParams({ day, page: String(page), pageSize: '10' });
     const data = await consultarPaginaFechadas(params);
     if (!data?.ok || !Array.isArray(data.fechados)) throw new Error('Invalid day');
     if (request !== state.detailRequest || key !== profitCalendarKey() || day !== state.selected || viewAtual !== 'calendario') return;

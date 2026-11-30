@@ -241,6 +241,7 @@ Só compacta quando duas condições valem juntas:
 | `oraculo_titulos.mjs` | Casos e respostas do `tituloExibicao()` real para `exibicao::tests::oraculo_titulos_exibicao`. |
 | `oraculo_indice.mjs` | Casos e respostas dos auxiliares de `indiceHistoricoFechado()` (modo `ajudantes`, para `indice::tests::oraculo_ajudantes_indice`) e da própria função (modo `indice`, para `indice::tests::oraculo_indice`). Lê também o `exportar_metadados.py`. |
 | `oraculo_gamma.mjs` | Casos e respostas de `metaDatasGamma()`, `extrairMetaEsporteEvento()` e `resolverDataInicio()` para `gamma::tests::oraculo_gamma`. Lê também o `polymarket_metadata_cache` da cópia, exportado por `exportar_metadados.py`. |
+| `oraculo_historico.mjs` | Filtros do Histórico: `correspondeFiltrosHist()` (CSV e leitura sem índice) contra o SQL de `history.rs`, com contagem e lucro de cada combinação (casa, categoria, mercado, odds, resultado, lado, período e busca), sobre o `/export` e o `/stats` do mesmo despejo. Tem controle negativo. |
 | `rotas_leitura.py` + `comparar_rotas.py` | Lista de 64 rotas de leitura para o `despejar_rotas_para_comparacao` e comparação byte a byte dos dois despejos, com o tempo de cada rota. |
 | `medir_app.mjs` | Pelo CDP, sem capturas: linha do tempo da abertura (tela, dados salvos, confirmação), compilação e execução de cada script numa recarga, e um marcador para saber se a página recarregou. |
 | `medir_memoria.ps1` | Memória privada do `betty.exe` (e o pico) e de cada processo do WebView2 dele, por papel (página, GPU, rede...). |

@@ -181,6 +181,59 @@ Atualizar agora
 </section>
 </div>
 </div>
+<!-- Histórico: filtros (lista e calendário) e números do recorte (lista) -->
+<div class="visao hist" id="historicoTopo">
+<div class="est-filtros hist-filtros" role="toolbar" aria-label="Filtros do histórico">
+<input type="search" class="hist-busca" id="histBusca" placeholder="Buscar jogo, time, mercado…" aria-label="Buscar no histórico" data-on-input="buscarHist(this)">
+<div class="est-f" data-filtro="periodo">
+<button type="button" class="est-f-btn" id="histBtn-periodo" data-on-click="abrirFiltroHist('periodo', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="histPop-periodo"><span class="est-f-k">Período</span><span class="est-f-v" id="histValor-periodo">Tudo</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop est-pop-periodo" id="histPop-periodo" role="dialog" aria-label="Período" hidden>
+<div class="est-atalhos" id="histAtalhos"></div>
+<div class="est-datas" aria-label="Datas do período">
+<button type="button" class="est-data" id="histDateStartButton" data-on-click="toggleCalendarioHist('start', event)" aria-label="Data inicial" aria-haspopup="dialog" aria-expanded="false"><span class="est-data-k">De</span><span id="histDateStartValue">dd/mm/aaaa</span></button>
+<button type="button" class="est-data" id="histDateEndButton" data-on-click="toggleCalendarioHist('end', event)" aria-label="Data final" aria-haspopup="dialog" aria-expanded="false"><span class="est-data-k">Até</span><span id="histDateEndValue">dd/mm/aaaa</span></button>
+</div>
+</div>
+</div>
+<div class="est-f" data-filtro="casa">
+<button type="button" class="est-f-btn" id="histBtn-casa" data-on-click="abrirFiltroHist('casa', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="histPop-casa"><span class="est-f-k">Casas</span><span class="est-f-v" id="histValor-casa">Todas</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop" id="histPop-casa" role="dialog" aria-label="Casas" hidden></div>
+</div>
+<div class="est-f" data-filtro="categoria">
+<button type="button" class="est-f-btn" id="histBtn-categoria" data-on-click="abrirFiltroHist('categoria', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="histPop-categoria"><span class="est-f-k">Categorias</span><span class="est-f-v" id="histValor-categoria">Todas</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop" id="histPop-categoria" role="dialog" aria-label="Categorias" hidden></div>
+</div>
+<div class="est-f" data-filtro="mercado">
+<button type="button" class="est-f-btn" id="histBtn-mercado" data-on-click="abrirFiltroHist('mercado', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="histPop-mercado"><span class="est-f-k">Mercados</span><span class="est-f-v" id="histValor-mercado">Todos</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop" id="histPop-mercado" role="dialog" aria-label="Tipos de mercado" hidden></div>
+</div>
+<div class="est-f" data-filtro="odds">
+<button type="button" class="est-f-btn" id="histBtn-odds" data-on-click="abrirFiltroHist('odds', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="histPop-odds"><span class="est-f-k">Odds</span><span class="est-f-v" id="histValor-odds">Todas</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop" id="histPop-odds" role="dialog" aria-label="Faixas de odds" hidden></div>
+</div>
+<div class="est-f" data-filtro="resultado">
+<button type="button" class="est-f-btn" id="histBtn-resultado" data-on-click="abrirFiltroHist('resultado', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="histPop-resultado"><span class="est-f-k">Resultado</span><span class="est-f-v" id="histValor-resultado">Todos</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop" id="histPop-resultado" role="dialog" aria-label="Resultado" hidden></div>
+</div>
+<div class="est-f" data-filtro="lado" hidden>
+<button type="button" class="est-f-btn" id="histBtn-lado" data-on-click="abrirFiltroHist('lado', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="histPop-lado"><span class="est-f-k">Lado</span><span class="est-f-v" id="histValor-lado">Todos</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop" id="histPop-lado" role="dialog" aria-label="Lado" hidden></div>
+</div>
+<button type="button" class="est-limpar" id="histLimpar" data-on-click="limparFiltrosHist()" hidden>Limpar filtros</button>
+<div class="hist-direita">
+<div class="seg hist-unidade est-unidade" role="group" aria-label="Unidade dos valores">
+<button type="button" class="on" data-unidade="dolar" data-on-click="definirUnidadeHist('dolar')" title="Valores em dólar" aria-pressed="true">US$</button>
+<button type="button" data-unidade="stake" data-on-click="definirUnidadeHist('stake')" title="Valores em unidades de stake, conforme a stake de cada casa" aria-pressed="false">Stake (u)</button>
+</div>
+<div class="hist-csv">
+<button type="button" class="est-f-btn hist-csv-btn" id="histCsvBtn" data-on-click="toggleCsvHist(event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="histCsvPopup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Exportar CSV</span></button>
+<div class="est-pop a-direita hist-csv-pop" id="histCsvPopup" role="dialog" aria-label="Exportar CSV" hidden></div>
+</div>
+</div>
+</div>
+<section class="visao-faixa est-faixa" id="histFaixa" aria-label="Números do recorte"></section>
+<div class="date-popup" id="histDatePopup" role="dialog" aria-label="Selecionar período do histórico"></div>
+</div>
 <!-- Tabs + Search + filtros (só Posições) -->
 <div class="toolbar" id="toolbarSection" style="display:none;">
 <div class="tabs">
@@ -260,11 +313,9 @@ data-on-input="aplicarFiltrosDebounced()"
 </div>
 <div class="profit-calendar-filters">
 <div class="profit-calendar-month-field"><label for="profitCalendarMonthInput">Mês</label><button type="button" id="profitCalendarMonthInput" class="profit-calendar-month-button" aria-label="Mês do calendário" aria-haspopup="dialog" aria-expanded="false" aria-controls="profitCalendarMonthPopup" data-on-click="toggleSeletorMesProfit(event)"><span id="profitCalendarMonthLabel"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></svg></button><div id="profitCalendarMonthPopup" class="date-popup profit-calendar-month-popup" role="dialog" aria-label="Selecionar mês do calendário" hidden></div></div>
-<label>Casa<select id="profitCalendarHouse" data-on-change="alterarCasaProfit(this.value)"><option value="todas">Todas as casas</option><option value="polymarket">Polymarket</option><option value="kalshi">Kalshi</option><option value="predict">Predict.fun</option><option value="sxbet">SX Bet</option><option value="cloudbet">Cloudbet</option><option value="betdex">BetDEX</option></select></label>
-<label>Unidade<select id="profitCalendarUnit" data-on-change="alterarUnidadeProfit(this.value)"><option value="usd">US$</option><option value="stake">Stake (u)</option></select></label>
 </div>
 </div>
-<div id="profitCalendarSummary" class="profit-calendar-summary stats-row cols-4"></div>
+<div id="profitCalendarSummary" class="visao profit-calendar-summary visao-faixa est-faixa" aria-label="Números do mês"></div>
 <p id="profitCalendarStatus" class="profit-calendar-status" role="status" aria-live="polite"></p>
 <div class="profit-calendar-scroll"><div id="profitCalendarGrid" class="profit-calendar-grid" aria-label="Dias do mês"></div></div>
 <div class="profit-calendar-caption"><span><i class="calendar-dot positive"></i>Lucro</span><span><i class="calendar-dot negative"></i>Prejuízo</span><span><i class="calendar-dot neutral"></i>Sem resultado</span><span>Resultados realizados · Horário de São Paulo</span></div>
@@ -424,6 +475,7 @@ Dados via <a href="https://polymarket.com" target="_blank" rel="noopener">Polyma
 <script src="/profit-calendar.js"></script>
 <script src="/acoes.js"></script>
 <script src="/dashboard.js"></script>
+<script src="/historico.js"></script>
 <script src="/atualizacao.js"></script>
 </body>
 </html>

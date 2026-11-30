@@ -98,6 +98,7 @@ resumoPeriodoDash = null;
 resumoEstatDb = null;
 resumoEstatDbChave = "";
 pnlHistoricoDb = null;
+if (typeof limparResumoHist === "function") limparResumoHist();
 }
 function casaDaAposta(aposta) {
 const casa = String(typeof aposta === "string" ? aposta : aposta?._platform || "polymarket").toLowerCase();
@@ -170,6 +171,7 @@ preencherFormConfiguracao();
 renderizarStats();
 if (typeof desenharGrafico === "function") try { desenharGrafico(); } catch (e) {}
 if (typeof renderEstatisticas === "function" && viewAtual === "estatisticas") renderEstatisticas();
+if (secaoAtual === "historico") atualizarHistorico();
 return true;
 }
 // Unidade vigente de uma casa em um timestamp (ms).
@@ -416,6 +418,7 @@ renderizarStats();
 if (typeof desenharGrafico === "function") try { desenharGrafico(); } catch (e) {}
 if (viewAtual === "estatisticas") renderEstatisticas();
 if (abaAtual === "fechado") aplicarFiltros({ manterPagina: false });
+if (secaoAtual === "historico") renderResumoHist();
 if (msg) { msg.textContent = tx("Configurações atualizadas."); msg.className = "config-msg ok"; }
 }
 function restaurarConfiguracao() {
@@ -428,6 +431,7 @@ renderizarStats();
 if (typeof desenharGrafico === "function") try { desenharGrafico(); } catch (e) {}
 if (viewAtual === "estatisticas") renderEstatisticas();
 if (abaAtual === "fechado") aplicarFiltros({ manterPagina: false });
+if (secaoAtual === "historico") renderResumoHist();
 const msg = document.getElementById("configMsg");
 if (msg) { msg.textContent = tx("Restaurado para o padrão."); msg.className = "config-msg ok"; }
 }
@@ -1472,6 +1476,8 @@ try { polyClosedEnrichmentCache=null; } catch (_) {}
 }
 function trocarView(view) {      if (document.body.classList.contains('initial-loading')) return;
 fecharExportPopup();
+fecharFiltroHist();
+fecharCsvHist();
 const viewAnterior = viewAtual;
 if (viewAtual === 'estatisticas' && view !== 'estatisticas') {
 subAbaEstat = 'site';
@@ -2293,6 +2299,7 @@ resumoDashboardDb = null; resumoDashboardDbChave = "";
 resumoPeriodoDash = null;
 resumoEstatDb = null; resumoEstatDbChave = "";
 pnlHistoricoDb = null;
+limparResumoHist();
 paginasHistoricoPosicoes.clear();
 const selo = document.getElementById('seloDadosSalvos');
 if (selo) selo.hidden = true;
@@ -2527,6 +2534,7 @@ _ledgerSourceSignature: assinaturaPorChave.get(chaveLedgerFechada(d)) || assinat
 versaoSincronizacaoIndice ??= iniciarSincronizacaoIndiceHistorico();
 resumoEstatDb = null;
 resumoEstatDbChave = "";
+limparResumoHist();
 pnlHistoricoDb = null;
 resumoDashboardDb = null;
 resumoDashboardDbChave = "";
@@ -4131,24 +4139,18 @@ const fechadas = new Set((resumoDashboardDb.porSite || [])
 .filter(row => Number(row.total) > 0).map(row => row.chave));
 const posicoes = new Set(fechadas);
 for (const aposta of [...(abertos || []), ...(fechados || [])]) posicoes.add(aposta._platform || 'polymarket');
-for (const [id, casas, valor] of [
-['filtroCasaSelect', posicoes, filtroCasaAtual],
-['profitCalendarHouse', fechadas, profitCalendarState.house]
-]) {
-const select = document.getElementById(id);
-if (!select) continue;
-const disponiveis = CASAS_STAKE.filter(casa => casas.has(casa));
+// O calendário usa os filtros do Histórico (historico.js), com as próprias contagens.
+const select = document.getElementById('filtroCasaSelect');
+if (!select) return;
+const disponiveis = CASAS_STAKE.filter(casa => posicoes.has(casa));
 const assinatura = disponiveis.join('|');
 if (select.dataset.casasComApostas !== assinatura) {
-const todas = id === 'profitCalendarHouse' ? tx('Todas as casas') : tx('Todas');
-select.innerHTML = '<option value="todas">' + todas + '</option>' +
+select.innerHTML = '<option value="todas">' + tx('Todas') + '</option>' +
 disponiveis.map(casa => '<option value="' + casa + '">' + escapeHtml(NOMES_CASAS[casa]) + '</option>').join('');
 select.dataset.casasComApostas = assinatura;
 }
-select.value = casas.has(valor) ? valor : 'todas';
-if (id === 'filtroCasaSelect') filtroCasaAtual = select.value;
-else profitCalendarState.house = select.value;
-}
+select.value = posicoes.has(filtroCasaAtual) ? filtroCasaAtual : 'todas';
+filtroCasaAtual = select.value;
 }
 function filtrarPorEsporte(lista) {
 const esporte = filtroEsportePosicoesAtual || "todos";
@@ -4627,15 +4629,16 @@ if(scope===escopoConsultaPosicoes() && dadosFinanceirosConfirmados())await prepa
 if(window.requestIdleCallback)agendarPreparoNavegacao.handle={idle:true,id:window.requestIdleCallback(run,{timeout:1500})};
 else agendarPreparoNavegacao.handle={idle:false,id:setTimeout(run,200)};
 }
+// As fechadas só aparecem no Histórico: os filtros são os dele (historico.js).
 function parametrosConsultaFechadas(pagina = paginaAtual, ordem = ordenacaoHistoricoFechadoDb()) {
-const termo = document.getElementById("filtroTitulo")?.value.toLowerCase().trim() || "";
-const params = new URLSearchParams({
-platform: filtroCasaAtual || "todas", category: filtroEsportePosicoesAtual || "todos", title: termo, day: filtroDataDia || "",
-sort: ordem.sort, dir: ordem.dir, page: String(pagina), pageSize: String(itensPorPagina())
-});
-// Em inglês, procura também as palavras que o índice guarda em português.
-const termoIndice = BettyI18n.termoNoIndice(termo);
-if (termoIndice) params.set('titleAlt', termoIndice);
+carregarFiltrosHist();
+const params = parametrosFiltroHist();
+params.set("sort", ordem.sort);
+params.set("dir", ordem.dir);
+params.set("page", String(pagina));
+params.set("pageSize", String(itensPorPagina()));
+// Subtotais de cada dia da página, para a lista agrupada por dia.
+params.set("groupDays", "1");
 return params;
 }
 function consultarPaginaFechadas(params) {
@@ -4719,6 +4722,7 @@ const porPagina = itensPorPagina();
 const totalPaginas = Math.max(1, Math.ceil(total / porPagina));
 if (paginaAtual > totalPaginas) { paginaAtual = totalPaginas; return aplicarFiltrosHistoricoFechadoDb({ manterPagina: true }); }
 listaFiltradaAtual = data.fechados;
+hist.diasPagina = Array.isArray(data.dias) ? data.dias : null;
 renderizarStats();
 renderizarTabela(data.fechados);
 atualizarRodapePaginacao(total, (paginaAtual - 1) * porPagina, data.fechados.length, totalPaginas);
@@ -4736,7 +4740,12 @@ aplicarFiltrosFrontend(opcoes);
 }
 function aplicarFiltrosFrontend(opcoes = {}) {
 let lista = [...getDadosAtuais()];
-if (abaAtual === "fechado") lista = lista.filter(apostaNoPeriodoFechadasConfigurado);
+if (abaAtual === "fechado") {
+// Histórico sem índice: os mesmos filtros do SQL, em memória.
+carregarFiltrosHist();
+lista = lista.filter(d => apostaNoPeriodoFechadasConfigurado(d) && correspondeFiltrosHist(d));
+hist.diasPagina = null;
+} else {
 const termo = document.getElementById("filtroTitulo").value.toLowerCase().trim();
 if (termo) {
 lista = lista.filter(d => BettyI18n.tituloContem(tituloExibicao(d), termo));
@@ -4745,6 +4754,7 @@ lista = filtrarPorPlataforma(lista);
 lista = filtrarPorEsporte(lista);
 if (filtroDataDia) {
 lista = lista.filter(d => apostaNoDia(d, filtroDataDia));
+}
 }
 lista.sort((a, b) => compararLinhas(a, b));
 agruparAbertasPorCasa(lista);
@@ -4870,6 +4880,7 @@ else if (sortCol === "titulo") cmp = (a.title || "").localeCompare(b.title || ""
 else if (sortCol === "odd") cmp = getOddNum(a) - getOddNum(b);
 else if (sortCol === "stake") cmp = getStake(a) - getStake(b);
 else if (sortCol === "pnl") cmp = getPnl(a) - getPnl(b);
+else if (sortCol === "roi") cmp = roiDaAposta(a) - roiDaAposta(b);
 return sortDir === "asc" ? cmp : -cmp;
 }
 const ordem = document.getElementById("ordenar").value;
@@ -4954,7 +4965,7 @@ footer.style.display = "none";
 return;
 }
 footer.style.display = "flex";
-texto.innerHTML = `${tx("Mostrando {inicio} a {fim} de {total} posições", { inicio: startIdx + 1, fim: startIdx + sliceLen, total })}
+texto.innerHTML = `${tx(abaAtual === "fechado" ? "Mostrando {inicio} a {fim} de {total} apostas" : "Mostrando {inicio} a {fim} de {total} posições", { inicio: startIdx + 1, fim: startIdx + sliceLen, total: total.toLocaleString(BettyI18n.locale) })}
 <span style="margin-left:10px;color:var(--muted);">·</span>
 <label style="margin-left:10px;display:inline-flex;align-items:center;gap:5px;">
 <span>${tx("Por página")}</span>
@@ -4992,6 +5003,8 @@ html += `<button type="button" data-on-click="irParaPagina(${paginaAtual + 1})" 
 pager.innerHTML = html;
 }
 function renderizarTabela(lista) {
+// Histórico > Lista: tabela própria, agrupada por dia (historico.js).
+if (abaAtual === "fechado") return renderTabelaHistorico(lista);
 const content = document.getElementById("content");
 const cols = quantidadeColunasTabela();
 if (lista.length === 0) {
@@ -5560,8 +5573,9 @@ aviso.hidden = false;
 clearTimeout(temporizadorAvisoDownload);
 temporizadorAvisoDownload = setTimeout(() => { aviso.hidden = true; }, 8000);
 }
-async function baixarCSVPosicoes() {
-const botao = document.querySelector(".csv-export-confirm");
+// `escopoPedido`: o do Histórico ('hist' ou 'all'); sem ele, o do popup de Posições.
+async function baixarCSVPosicoes(escopoPedido) {
+const botao = escopoPedido ? null : document.querySelector(".csv-export-confirm");
 if (botao?.disabled) return;
 const rotuloOriginal = botao?.getAttribute("aria-label") || tx("Baixar CSV");
 if (botao) {
@@ -5574,14 +5588,14 @@ try {
 // Isso permite preservar múltiplas apostas/operações no mesmo mercado e
 // também manter um registro caso a API exponha a mesma posição em mais
 // de uma coleção durante a transição de aberta para fechada.
-const scope = document.getElementById('escopoCSV')?.value || 'all';
+const scope = typeof escopoPedido === 'string' ? escopoPedido : document.getElementById('escopoCSV')?.value || 'all';
 const exportedAt = new Date().toISOString();
-const scopeLabel = tx({ all: 'Todo o histórico carregado; inclui manuais e antigas', periods: 'Períodos por casa; abertas sem filtro de período', stats: 'Somente fechadas; mesmos filtros das estatísticas' }[scope]);
-const filters = scope === 'all' ? {} : {
+const scopeLabel = tx({ all: 'Todo o histórico carregado; inclui manuais e antigas', periods: 'Períodos por casa; abertas sem filtro de período', stats: 'Somente fechadas; mesmos filtros das estatísticas', hist: 'Somente fechadas; mesmos filtros do Histórico' }[scope]);
+const filters = scope === 'all' ? {} : scope === 'hist' ? filtrosCsvHist() : {
 periodosPorCasa: PERIODO_FECHADAS_CONFIGURADO,
 ...(scope === 'stats' ? { casas: selecaoEstat.casa, categorias: selecaoEstat.categoria, mercados: selecaoEstat.mercado, oddsRanges: selecaoEstat.odds, inicio: dataInicioEstat, fim: dataFimEstat } : {})
 };
-const apostasAbertas = (scope === 'stats' ? [] : (abertos || [])).map((d, i) => ({
+const apostasAbertas = (scope === 'stats' || scope === 'hist' ? [] : (abertos || [])).map((d, i) => ({
 ...d,
 _statusExport: "Aberta",
 _exportIndex: i
@@ -5592,9 +5606,10 @@ const respostaFechadas = await fetch('/api/history/closed/export', { cache: 'no-
 if (!respostaFechadas.ok) throw new Error('exportação do histórico HTTP ' + respostaFechadas.status);
 const dadosFechados = await respostaFechadas.json();
 if (!dadosFechados?.ok || !Array.isArray(dadosFechados.fechados)) throw new Error('exportação do histórico inválida');
-const selecionadas = BettyAudit.selectExport({ open: [], closed: dadosFechados.fechados, scope,
+// O Histórico usa o mesmo caminho das estatísticas, com os filtros dele.
+const selecionadas = BettyAudit.selectExport({ open: [], closed: dadosFechados.fechados, scope: scope === 'hist' ? 'stats' : scope,
 housePeriod: apostaNoPeriodoFechadasConfigurado,
-statsFilter: correspondeFiltrosEstat
+statsFilter: scope === 'hist' ? correspondeFiltrosHist : correspondeFiltrosEstat
 });
 const apostasFechadas = selecionadas.closed.map((d, i) => ({
 ...d,
@@ -5603,7 +5618,7 @@ _exportIndex: i
 }));
 const rows = apostasAbertas.concat(apostasFechadas);
 if (!rows.length) {
-alert(tx("Ainda não há apostas carregadas para exportar."));
+alert(tx(scope === 'hist' ? "Nenhuma aposta com estes filtros para exportar." : "Ainda não há apostas carregadas para exportar."));
 return;
 }
 rows.sort((a,b) => {
@@ -5647,7 +5662,7 @@ d._statusExport === 'Aberta' && d.cashPnl != null ? String(d.cashPnl) : '',
 syncExportAt[casaDaAposta(d)] || '', dadosFechados.exportedAt || ''
 ].map(csvEsc).join(";"));
 });
-const nomeArquivo = `betty-apostas-${scope}-${new Date().toISOString().slice(0,10)}.csv`;
+const nomeArquivo = `betty-apostas-${scope === 'hist' ? 'historico' : scope}-${new Date().toISOString().slice(0,10)}.csv`;
 const conteudoCsv = "\ufeff" + lines.join("\r\n");
 const blob = new Blob([conteudoCsv], { type:"text/csv;charset=utf-8;" });
 // Mantém compatibilidade com navegadores baseados em Edge antigos. No app, o
@@ -6764,11 +6779,13 @@ const linhas = ordenadas.map(r => {
 const [filtro, valor] = r.filtro || [];
 const sel = filtro && selecaoEstat[filtro].length === 1 && selecaoEstat[filtro][0] === valor;
 const acao = filtro ? ` class="clicavel${sel ? " sel" : ""}" data-valor="${escapeHtml(valor)}" data-on-click="filtrarSomenteEstat('${filtro}', this)" title="${escapeHtml(sel ? tx("Voltar a todas") : tx("Mostrar só esta"))}"` : "";
-return `<tr${acao}><td class="nome">${r.nome}</td>${r.status ? `<td colspan="8" class="est-status">${escapeHtml(r.status)}</td>` : celulasTabelaEstat(r, escala)}</tr>`;
+// "Ver apostas": abre o Histórico com os filtros daqui e só esta linha.
+const ver = filtro ? `<button type="button" class="est-ver" data-valor="${escapeHtml(valor)}" data-on-click="verNoHistoricoEstatLinha('${filtro}', this, event)" title="${escapeHtml(tx("Ver estas apostas no Histórico"))}">${escapeHtml(tx("Ver apostas"))}</button>` : "";
+return `<tr${acao}><td class="nome"><span class="est-nome-linha">${r.nome}${ver}</span></td>${r.status ? `<td colspan="8" class="est-status">${escapeHtml(r.status)}</td>` : celulasTabelaEstat(r, escala)}</tr>`;
 }).join("");
 const rodape = total?.total ? `<tfoot><tr><td class="nome">${tx("Total")}</td>${celulasTabelaEstat(total, null)}</tr></tfoot>` : "";
 return `<section class="card est-tabela-card">
-<div class="est-tabela-cab"><h3>${escapeHtml(titulo)}</h3></div>
+<div class="est-tabela-cab"><h3>${escapeHtml(titulo)}</h3><button type="button" class="est-ver-todas" data-on-click="verNoHistoricoEstat('', '', event)">${escapeHtml(tx("Ver no Histórico"))}</button></div>
 <div class="est-tabela-rolagem"><table class="est-tabela">
 <thead><tr>${th(tabela === "odds" ? "faixa" : "nome", colunaNome, "nome")}${COLUNAS_TABELA_ESTAT.map(([c, r]) => th(c, r)).join("")}</tr></thead>
 <tbody>${linhas || `<tr><td colspan="9" class="est-status">${escapeHtml(vazio)}</td></tr>`}</tbody>${rodape}
@@ -7541,6 +7558,7 @@ renderizarStats();
 }
 desenharGrafico();
 if (viewAtual === "estatisticas") renderEstatisticas();
+if (secaoAtual === "historico") renderResumoHist();
 }
 
 // Ações com lógica própria, chamadas pelos atributos data-on-* (o CSP não
@@ -7583,6 +7601,7 @@ function irPara(secao) {
         trocarView("posicoes");
         if (viewAtual === "posicoes") trocarAba("fechado");
       }
+      if (secaoAtual === "historico") prepararHistorico();
     } else if (secao === "estatisticas") trocarView("estatisticas");
     else trocarView("config");
   } finally {

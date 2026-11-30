@@ -271,6 +271,11 @@ fn filtros(c: &Connection, user_id: &str, raw: &Consulta) -> Result<Filtro> {
     }
     let tipos: Vec<String> = lista(raw, &["market"]).into_iter().filter(|t| t != "todos").collect();
     em(&mut f, "bet_market_type(i.title_display,i.category)", tipos);
+    // Resultado (ganha, perdida ou devolvida) e lado (back ou lay): ids fixos.
+    let resultados: Vec<String> = lista(raw, &["result"]).into_iter().filter(|r| RESULTADOS.contains(&r.as_str())).collect();
+    em(&mut f, &resultado_sql(), resultados);
+    let lados: Vec<String> = lista(raw, &["side"]).into_iter().filter(|l| l == "back" || l == "lay").collect();
+    em(&mut f, &lado_sql(), lados);
     let realizacao = raw.get("dateBasis").is_some_and(|d| d == "realization");
     let coluna = if realizacao { "i.pnl_ymd" } else { "i.start_ymd" };
     let inicio = primeiro(raw, &["start", "startYmd"], "");
@@ -303,6 +308,23 @@ fn filtros(c: &Connection, user_id: &str, raw: &Consulta) -> Result<Filtro> {
         }
     }
     Ok(f)
+}
+
+const RESULTADOS: [&str; 3] = ["win", "loss", "void"];
+
+/// Resultado de cada aposta, em SQL: ganha (PnL positivo), perdida (negativo)
+/// ou devolvida (zero: anulada, empate ou vendida pelo preço de entrada). É a
+/// mesma regra de `won` e `losses` nas métricas e de `resultadoDaAposta()` na interface.
+fn resultado_sql() -> String {
+    "(CASE WHEN i.pnl_value>0 THEN 'win' WHEN i.pnl_value<0 THEN 'loss' ELSE 'void' END)".into()
+}
+
+/// Lado da aposta, em SQL: "lay" é a aposta contra numa exchange, que o título
+/// mostra como "Jogo - Lay X" (BetDEX) ou "Jogo - Not X" (SX Bet); o resto é
+/// "back". Mesma regra de `ladoDaAposta()` na interface. `instr` diferencia
+/// maiúsculas, como o `includes` do JS.
+fn lado_sql() -> String {
+    "(CASE WHEN instr(i.title_display,' - Lay ')>0 OR (i.platform='sxbet' AND instr(i.title_display,' - Not ')>0) THEN 'lay' ELSE 'back' END)".into()
 }
 
 /// Valores de um filtro com vários itens separados por vírgula, sem os vazios.
@@ -494,6 +516,11 @@ fn consultar_objetos(c: &Connection, sql: &str, params: &[SqlValue]) -> Result<V
 fn metricas(c: &mut Connection, user_id: &str, raw: &Consulta, grupo: Option<&str>) -> Result<Value> {
     garantir_metricas(c, user_id)?;
     let f = filtros(c, user_id, raw)?;
+    metricas_do_filtro(c, user_id, f, grupo)
+}
+
+/// As métricas de `metricas()` para um filtro já montado.
+fn metricas_do_filtro(c: &Connection, user_id: &str, f: Filtro, grupo: Option<&str>) -> Result<Value> {
     let (u, up) = unidade_stake_sql(&config_stake(c, user_id)?);
     let hoje = ymd_sao_paulo(hoje_ms());
     let select = format!(
@@ -700,6 +727,8 @@ fn facetas(c: &Connection, user_id: &str, raw: &Consulta) -> Result<Value> {
         "categorias": faceta(c, user_id, raw, &["category"], "i.category")?,
         "mercados": faceta(c, user_id, raw, &["market"], "bet_market_type(i.title_display,i.category)")?,
         "odds": faceta(c, user_id, raw, &["oddsRange"], &faixa_odds_sql())?,
+        "resultados": faceta(c, user_id, raw, &["result"], &resultado_sql())?,
+        "lados": faceta(c, user_id, raw, &["side"], &lado_sql())?,
     }))
 }
 
@@ -731,8 +760,12 @@ pub fn stats(c: &mut Connection, user_id: &str, raw: &Consulta) -> Result<Value>
     let mut corpo = Map::new();
     corpo.insert("ok".into(), json!(true));
     corpo.insert("total".into(), metricas(c, user_id, &raw, None)?);
-    corpo.insert("porSite".into(), metricas(c, user_id, &raw, Some("i.platform"))?);
-    corpo.insert("porCategoria".into(), metricas(c, user_id, &raw, Some("i.category"))?);
+    // `summaryOnly=1` (Histórico): só o total, o período anterior e as facetas.
+    let resumo = raw.get("summaryOnly").is_some_and(|v| v == "1");
+    if !resumo {
+        corpo.insert("porSite".into(), metricas(c, user_id, &raw, Some("i.platform"))?);
+        corpo.insert("porCategoria".into(), metricas(c, user_id, &raw, Some("i.category"))?);
+    }
     if raw.get("includeMarkets").is_some_and(|v| v == "1") {
         corpo.insert("porMercado".into(), metricas(c, user_id, &raw, Some("bet_market_group(i.title_display,i.category)"))?);
     }
@@ -742,7 +775,9 @@ pub fn stats(c: &mut Connection, user_id: &str, raw: &Consulta) -> Result<Value>
             metricas(c, user_id, &raw, Some("bet_summary_group(i.title_display,i.category,i.odd_value)"))?,
         );
     }
-    corpo.insert("avancadas".into(), metricas_avancadas(c, user_id, &raw)?);
+    if !resumo {
+        corpo.insert("avancadas".into(), metricas_avancadas(c, user_id, &raw)?);
+    }
     match &anterior {
         Some((ini, fim)) => {
             let mut f = raw.clone();
@@ -780,24 +815,33 @@ pub fn calendario(c: &mut Connection, user_id: &str, raw: &Consulta) -> Result<O
     let ultimo = NaiveDate::from_ymd_opt(if numero == 12 { ano + 1 } else { ano }, if numero == 12 { 1 } else { numero + 1 }, 1)
         .and_then(|d| d.pred_opt())
         .map_or(28, |d| d.day());
-    let mut f = Consulta::new();
-    if let Some(p) = raw.get("platform") {
-        f.insert("platform".into(), p.clone());
+    // Os mesmos filtros da lista do Histórico (casa, categoria, mercado, odds,
+    // resultado, lado, busca). O período escolhido recorta o mês: dias fora
+    // dele ficam sem apostas.
+    let mut base = raw.clone();
+    for k in ["month", "day", "start", "startYmd", "end", "endYmd", "dateBasis"] {
+        base.remove(k);
     }
-    f.insert("start".into(), format!("{mes}-01"));
-    f.insert("end".into(), format!("{mes}-{ultimo}"));
+    let inicio_mes = format!("{mes}-01");
+    let fim_mes = format!("{mes}-{ultimo:02}");
+    let pedido = |chaves: &[&str]| Some(primeiro(raw, chaves, "")).filter(|d| js::e_data_ymd(d)).map(String::from);
+    let inicio = pedido(&["start", "startYmd"]).filter(|d| *d > inicio_mes).unwrap_or(inicio_mes);
+    let fim = pedido(&["end", "endYmd"]).filter(|d| *d < fim_mes).unwrap_or(fim_mes);
+    let mut f = base.clone();
+    f.insert("start".into(), inicio.clone());
+    f.insert("end".into(), fim.clone());
     f.insert("dateBasis".into(), "realization".into());
-    let mut dias = match metricas(c, user_id, &f, Some("i.pnl_ymd"))? {
-        Value::Array(a) => a,
-        _ => vec![],
+    let mut dias = if inicio > fim {
+        vec![]
+    } else {
+        match metricas(c, user_id, &f, Some("i.pnl_ymd"))? {
+            Value::Array(a) => a,
+            _ => vec![],
+        }
     };
     dias.sort_by(|a, b| a["chave"].as_str().unwrap_or("").cmp(b["chave"].as_str().unwrap_or("")));
     // Sem data de realização, a aposta não pode ser atribuída a um dia.
-    let mut faltando = Consulta::new();
-    if let Some(p) = raw.get("platform") {
-        faltando.insert("platform".into(), p.clone());
-    }
-    let mut ff = filtros(c, user_id, &faltando)?;
+    let mut ff = filtros(c, user_id, &base)?;
     ff.onde.push("i.pnl_ymd=''".into());
     let sem_data: i64 = c.query_row(
         &format!("SELECT COUNT(*) FROM closed_bets_index i WHERE {}", ff.sql()),
@@ -1448,10 +1492,12 @@ fn ordenacao(raw: &Consulta) -> String {
         "titulo-asc" | "titulo" => {
             format!("i.title_display COLLATE NOCASE {},i.platform ASC,i.bet_key ASC", if dir == "desc" { "DESC" } else { "ASC" })
         }
-        "odd" | "stake" | "pnl" => {
+        "odd" | "stake" | "pnl" | "roi" => {
             let coluna = match sort {
                 "odd" => "i.odd_value",
                 "stake" => "i.stake_value",
+                // ROI da aposta; sem stake conta como 0, como `roiDaAposta()` na interface.
+                "roi" => "(CASE WHEN i.stake_value>0 THEN i.pnl_value/i.stake_value ELSE 0 END)",
                 _ => "i.pnl_value",
             };
             format!("{coluna} {},i.platform ASC,i.bet_key ASC", if dir == "asc" { "ASC" } else { "DESC" })
@@ -1483,7 +1529,7 @@ pub fn consultar(c: &mut Connection, user_id: &str, raw: &Consulta) -> Result<Ve
     // Mesma consulta do Node, mas a ordenação carrega só as chaves; o
     // data_json é lido depois, pela chave primária.
     let sql = format!(
-        "SELECT i.platform,i.bet_key,i.title_display,i.pnl_ts FROM closed_bets_index i JOIN closed_bets_ledger l ON l.user_id=i.user_id AND l.platform=i.platform AND l.bet_key=i.bet_key
+        "SELECT i.platform,i.bet_key,i.title_display,i.pnl_ts,i.pnl_ymd FROM closed_bets_index i JOIN closed_bets_ledger l ON l.user_id=i.user_id AND l.platform=i.platform AND l.bet_key=i.bet_key
       WHERE {} ORDER BY {} LIMIT ? OFFSET ?",
         f.sql(),
         ordenacao(&raw)
@@ -1491,16 +1537,33 @@ pub fn consultar(c: &mut Connection, user_id: &str, raw: &Consulta) -> Result<Ve
     let mut params = f.params.clone();
     params.push(SqlValue::Real(tamanho));
     params.push(SqlValue::Real(deslocamento));
-    let chaves: Vec<(String, String, Option<String>, Option<f64>)> = {
+    type Chave = (String, String, Option<String>, Option<f64>, Option<String>);
+    let chaves: Vec<Chave> = {
         let mut stmt = c.prepare(&sql)?;
-        let rows = stmt.query_map(params_from_iter(params.iter()), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+        let rows = stmt.query_map(params_from_iter(params.iter()), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
         rows.collect::<rusqlite::Result<_>>()?
+    };
+    // `groupDays=1`: totais de cada dia da página, com o dia inteiro (não só
+    // as linhas desta página), para os subtotais da lista agrupada por dia.
+    let dias = if raw.get("groupDays").is_some_and(|v| v == "1") {
+        let mut lista: Vec<String> = chaves.iter().filter_map(|k| k.4.clone()).filter(|d| !d.is_empty()).collect();
+        lista.sort();
+        lista.dedup();
+        let mut fd = Filtro { onde: f.onde.clone(), params: f.params.clone() };
+        if lista.is_empty() {
+            Some(Value::Array(vec![]))
+        } else {
+            em(&mut fd, "i.pnl_ymd", lista);
+            Some(metricas_do_filtro(c, user_id, fd, Some("i.pnl_ymd"))?)
+        }
+    } else {
+        None
     };
     let mut itens = Vec::with_capacity(chaves.len());
     {
         let mut stmt =
             c.prepare_cached("SELECT data_json FROM closed_bets_ledger WHERE user_id=? AND platform=? AND bet_key=?")?;
-        for (platform, bet_key, titulo, ts) in chaves {
+        for (platform, bet_key, titulo, ts, _) in chaves {
             let data: String = stmt.query_row(rusqlite::params![user_id, platform, bet_key], |r| r.get(0))?;
             let Ok(mut aposta) = ler_linha(&data) else { continue };
             aposta.insert("_titleDisplay".into(), bruto(&titulo.map_or(Value::Null, Value::String)));
@@ -1522,6 +1585,8 @@ pub fn consultar(c: &mut Connection, user_id: &str, raw: &Consulta) -> Result<Ve
         fechados: Vec<Linha>,
         #[serde(skip_serializing_if = "Option::is_none")]
         layout_titles: Option<Value>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        dias: Option<Value>,
     }
     Ok(js::para_vec(&Corpo {
         ok: true,
@@ -1530,6 +1595,7 @@ pub fn consultar(c: &mut Connection, user_id: &str, raw: &Consulta) -> Result<Ve
         page_size: js::numero_json(tamanho),
         fechados: itens,
         layout_titles: layout,
+        dias,
     }))
 }
 
@@ -1584,6 +1650,102 @@ mod tests {
         assert_eq!(v["facetas"]["mercados"], json!([{ "chave": "ML", "total": 1, "lucroD": 4 }, { "chave": "Over", "total": 1, "lucroD": -10 }]));
         assert_eq!(v["facetas"]["odds"], json!([{ "chave": "2", "total": 1, "lucroD": -10 }]));
         assert!(consultar(&mut c, "platform=kalshi").get("facetas").is_none(), "só com includeFacets");
+    }
+
+    #[test]
+    fn historico_por_resultado_lado_calendario_e_dia() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = crate::db::abrir(&dir.path().join("t.db")).unwrap();
+        let user = crate::db::usuario_local(&mut c).unwrap().id;
+        // (casa, chave, título, dia, pnl, stake)
+        for (i, (casa, chave, titulo, dia, pnl, stake)) in [
+            ("polymarket", "p1", "A vs B - A ML", "2026-09-20", 5.0, 10.0),
+            ("polymarket", "p2", "C vs D - Over 2.5 gols", "2026-09-20", -10.0, 10.0),
+            ("polymarket", "p3", "E vs F - Empate", "2026-09-21", 0.0, 4.0),
+            ("polymarket", "p4", "Will X play? - Not listed - No", "2026-10-02", 2.0, 20.0),
+            ("betdex", "b1", "G v H - Lay G", "2026-09-21", 3.0, 6.0),
+            ("sxbet", "s1", "I vs J - Not J", "2026-09-20", -4.0, 8.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            // Casas novas só contam com a conexão do mesmo escopo (`conta_ativa_sql`).
+            let escopo = "x".repeat(64);
+            let chave = if casa == "polymarket" { chave.to_string() } else { format!("{escopo}:{chave}") };
+            if casa != "polymarket" {
+                c.execute(
+                    "INSERT OR IGNORE INTO tracked_connections(user_id,platform,account_scope,credentials_enc) VALUES(?,?,?,'')",
+                    rusqlite::params![user, casa, escopo],
+                )
+                .unwrap();
+            }
+            c.execute(
+                "INSERT INTO closed_bets_ledger(user_id,platform,bet_key,data_json,first_seen_at,updated_at) VALUES(?,?,?,'{}','','')",
+                rusqlite::params![user, casa, chave],
+            )
+            .unwrap();
+            let ts = 1_790_000_000_000i64 + i as i64;
+            c.execute(
+                "INSERT INTO closed_bets_index(user_id,platform,bet_key,category,start_ymd,table_ymd,table_ts,pnl_ts,pnl_ymd,pnl_value,stake_value,odd_value,won,source_signature,metrics_ready,title_search,title_display,updated_at)
+                 VALUES(?,?,?,'Futebol',?,?,?,?,?,?,?,2,?,'',1,?,?,'')",
+                rusqlite::params![user, casa, chave, dia, dia, ts, ts, dia, pnl, stake, i64::from(pnl > 0.0), titulo.to_lowercase(), titulo],
+            )
+            .unwrap();
+        }
+        let stats_ = |c: &mut Connection, q: &str| stats(c, &user, &ler_consulta(Some(q))).unwrap();
+        let total = |v: &Value| (v["total"]["total"].as_f64().unwrap(), v["total"]["lucroD"].as_f64().unwrap());
+        assert_eq!(total(&stats_(&mut c, "result=win")), (3.0, 10.0));
+        assert_eq!(total(&stats_(&mut c, "result=loss")), (2.0, -14.0));
+        assert_eq!(total(&stats_(&mut c, "result=void")), (1.0, 0.0), "PnL zero é devolvida");
+        assert_eq!(total(&stats_(&mut c, "result=win,void")), (4.0, 10.0));
+        assert_eq!(total(&stats_(&mut c, "result=todas")), (6.0, -4.0), "id desconhecido não filtra");
+        // "Lay" da BetDEX e "Not" da SX Bet; o "Not" da Polymarket não é lay.
+        assert_eq!(total(&stats_(&mut c, "side=lay")), (2.0, -1.0));
+        assert_eq!(total(&stats_(&mut c, "side=back")), (4.0, -3.0));
+        assert_eq!(total(&stats_(&mut c, "side=lay&result=win")), (1.0, 3.0));
+
+        let v = stats_(&mut c, "summaryOnly=1&includeFacets=1&result=win");
+        assert!(v.get("porSite").is_none() && v.get("avancadas").is_none(), "o resumo traz só o total");
+        assert_eq!(
+            v["facetas"]["resultados"],
+            json!([{ "chave": "loss", "total": 2, "lucroD": -14 }, { "chave": "void", "total": 1, "lucroD": 0 }, { "chave": "win", "total": 3, "lucroD": 10 }]),
+            "a faceta ignora o próprio filtro"
+        );
+        assert_eq!(v["facetas"]["lados"], json!([{ "chave": "back", "total": 2, "lucroD": 7 }, { "chave": "lay", "total": 1, "lucroD": 3 }]));
+        assert!(stats_(&mut c, "includeFacets=1").get("avancadas").is_some(), "sem summaryOnly continua igual");
+
+        // Calendário: os mesmos filtros, e o período recorta o mês.
+        let cal = |c: &mut Connection, q: &str| -> Vec<(String, f64)> {
+            let v = calendario(c, &user, &ler_consulta(Some(q))).unwrap().unwrap();
+            v["days"].as_array().unwrap().iter().map(|d| (d["chave"].as_str().unwrap().to_string(), d["total"].as_f64().unwrap())).collect()
+        };
+        assert_eq!(cal(&mut c, "month=2026-09&platform=todas"), [("2026-09-20".into(), 3.0), ("2026-09-21".into(), 2.0)]);
+        assert_eq!(cal(&mut c, "month=2026-09&platform=polymarket,betdex&result=win,void"), [("2026-09-20".into(), 1.0), ("2026-09-21".into(), 2.0)]);
+        assert_eq!(cal(&mut c, "month=2026-09&start=2026-09-21&end=2026-12-31"), [("2026-09-21".into(), 2.0)]);
+        assert_eq!(cal(&mut c, "month=2026-09&start=2026-10-01"), [], "período fora do mês");
+        assert_eq!(cal(&mut c, "month=2026-10&title=will"), [("2026-10-02".into(), 1.0)]);
+
+        // Lista: ROI por aposta e subtotais de cada dia da página.
+        let pagina = |c: &mut Connection, q: &str| -> Value { serde_json::from_slice(&consultar(c, &user, &ler_consulta(Some(q))).unwrap()).unwrap() };
+        let ordem = |v: &Value| v["fechados"].as_array().unwrap().len();
+        let v = pagina(&mut c, "sort=roi&dir=desc&pageSize=10");
+        assert_eq!(ordem(&v), 6);
+        assert!(v.get("dias").is_none(), "só com groupDays");
+        let v = pagina(&mut c, "pageSize=10&page=1&groupDays=1&platform=polymarket,sxbet");
+        let dias: Vec<(String, f64, f64)> = v["dias"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| (d["chave"].as_str().unwrap().into(), d["total"].as_f64().unwrap(), d["lucroD"].as_f64().unwrap()))
+            .collect();
+        assert_eq!(dias, [("2026-09-20".into(), 3.0, -9.0), ("2026-09-21".into(), 1.0, 0.0), ("2026-10-02".into(), 1.0, 2.0)]);
+        let roi: Vec<String> = {
+            let mut s = c
+                .prepare(&format!("SELECT i.bet_key FROM closed_bets_index i WHERE i.user_id=? ORDER BY {}", ordenacao(&ler_consulta(Some("sort=roi&dir=desc")))))
+                .unwrap();
+            s.query_map([&user], |r| r.get::<_, String>(0)).unwrap().map(Result::unwrap).collect()
+        };
+        assert_eq!(roi.iter().map(|k| k.rsplit(':').next().unwrap()).collect::<Vec<_>>(), ["b1", "p1", "p4", "p3", "s1", "p2"], "empate no ROI: casa e chave");
     }
 
     #[test]
