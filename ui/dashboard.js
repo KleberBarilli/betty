@@ -716,12 +716,6 @@ let carregado = { aberto: false, fechado: false };
 // Ordenação por clique no cabeçalho (null = usa o select)
 let sortCol = null;   // data | titulo | odd | stake | pnl
 let sortDir = "asc";  // asc | desc
-let filtroDataDia = null; // 'YYYY-MM-DD' ou null
-let filtroCasaAtual = "todas";
-let filtroEsportePosicoesAtual = "todos";
-let calendarioMes = new Date();
-let calendarioAberto = false;
-let casaPopupAberto = false;
 let listaFiltradaAtual = [];
 let paginaAtual = 1;
 let historicoFechadoIndexado = false;
@@ -867,8 +861,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 posicionarStatusResponsivo();
 renderizarConfiguracaoNovasCasas();
 await inicializarContaBetty().catch(() => { location.href = "/"; return; });
-renderFiltroDataBox();
-atualizarFiltroEsportePosicoes();
 // Cache local só pode ser exibido para casas atualmente conectadas.
 // Isso evita que uma conta recém-criada apareça com apostas antigas do navegador.
 // Primeiro usamos o snapshot normal. Se ele estiver vazio (por exemplo,
@@ -932,46 +924,14 @@ destino.append(status);
 media.addEventListener('change',mover);
 mover();
 }
+// Ao entrar ou sair de Posições, a ordem volta à padrão. Os filtros de
+// Posições e do Histórico ficam salvos (posicoes.js, historico.js).
 function resetarFiltrosTabela({ renderizar = false } = {}) {
-filtroCasaAtual = "todas";
-const casaSelect = document.getElementById("filtroCasaSelect");
-if (casaSelect) casaSelect.value = "todas";
-filtroEsportePosicoesAtual = "todos";
-const esporteSelect = document.getElementById("filtroEsporteSelect");
-if (esporteSelect) esporteSelect.value = "todos";
-filtroDataDia = null;
 sortCol = null;
 sortDir = "asc";
 paginaAtual = 1;
-const labelCasa = document.getElementById("casaValueLabel");
-if (labelCasa) {
-labelCasa.textContent = tx("Todas");
-labelCasa.classList.remove(...CASAS_STAKE.map(casa => "casa-" + casa));
-}
-const popupCasa = document.getElementById("casaPopup");
-if (popupCasa) {
-popupCasa.querySelectorAll("button").forEach(b => {
-b.classList.toggle("active", b.dataset.value === "todas");
-});
-}
-const labelData = document.getElementById("dataValueLabel");
-if (labelData) {
-labelData.textContent = tx("Todas");
-labelData.classList.remove("active");
-}
-fecharPopupCasa();
-if (typeof renderFiltroDataBox === "function") renderFiltroDataBox();
-if (typeof fecharPopupCalendario === "function") fecharPopupCalendario();
-const busca = document.getElementById("busca");
-if (busca) busca.value = "";
-// select ordenar volta ao padrão
 const sel = document.getElementById("ordenar");
-if (sel) {
-sel.innerHTML = `
-<option value="inicio-asc" selected>${tx("Data")}</option>
-<option value="negociado">${tx("Negociado")}</option>
-`;
-}
+if (sel) sel.innerHTML = `<option value="inicio-asc" selected>${tx("Data")}</option>`;
 if (renderizar) aplicarFiltros();
 }
 function atualizarStatusConexoes() {
@@ -1475,9 +1435,10 @@ try { kalshiClosedSnapshotCache={at:0,data:[]}; } catch (_) {}
 try { polyClosedEnrichmentCache=null; } catch (_) {}
 }
 function trocarView(view) {      if (document.body.classList.contains('initial-loading')) return;
-fecharExportPopup();
 fecharFiltroHist();
 fecharCsvHist();
+fecharFiltroPos();
+fecharCsvPos();
 const viewAnterior = viewAtual;
 if (viewAtual === 'estatisticas' && view !== 'estatisticas') {
 subAbaEstat = 'site';
@@ -1498,7 +1459,6 @@ const isConfig = view === "config";
 const isCalendario = view === "calendario";
 const stats = document.getElementById("stats");
 const chartSection = document.getElementById("chartSection");
-const toolbar = document.getElementById("toolbarSection");
 const tableSection = document.getElementById("tableSection");
 const statsView = document.getElementById("statsView");
 const configView = document.getElementById("configView");
@@ -1509,16 +1469,6 @@ if (chartSection) chartSection.style.display = (isTabela || isEstat || isConfig 
 const insights = document.getElementById("dashboardInsights");
 if (insights) insights.style.display = (isTabela || isEstat || isConfig || isCalendario) ? "none" : "";
 document.getElementById("profitCalendarView").style.display = isCalendario ? "" : "none";
-if (toolbar) {
-// Esta barra pertence EXCLUSIVAMENTE a Posições.
-// Em Estatísticas ela deve desaparecer por completo.
-toolbar.style.display = isTabela ? "" : "none";
-toolbar.classList.toggle("stats-hidden", !isTabela);
-toolbar.classList.remove("toolbar-stats-mode");
-toolbar.classList.toggle("posicoes-mode", view === "posicoes");
-const liveTab = document.getElementById("tabAoVivo");
-if (liveTab) liveTab.style.display = view === "posicoes" ? "flex" : "none";
-}
 if (tableSection) tableSection.style.display = isTabela ? "" : "none";
 if (statsView) statsView.style.display = isEstat ? "" : "none";
 document.body.classList.toggle("view-estatisticas", isEstat);
@@ -1526,10 +1476,7 @@ document.body.classList.toggle("view-dashboard", view === "dashboard");
 if (configView) configView.style.display = isConfig ? "" : "none";
 paginaAtual = 1;
 if (view !== "posicoes") pararAtualizacaoAoVivo();
-if (view === "posicoes" && abaAtual === "ao-vivo") {
-abaAtual = "aberto";
-document.querySelectorAll(".tabs .tab").forEach(t => t.classList.toggle("active", t.dataset.tab === "aberto"));
-}
+if (view === "posicoes" && abaAtual === "ao-vivo") abaAtual = "aberto";
 if (view === "posicoes") {
 if (h1) h1.textContent = tx("Posições");
 if (sub) sub.textContent = tx("Todas as suas posições, ativas e fechadas");
@@ -1597,9 +1544,8 @@ function trocarAba(aba) {
 if (aba === "ao-vivo") {
 if (viewAtual !== "posicoes") return;
 abaAtual = "ao-vivo";
-document.querySelectorAll(".tabs .tab").forEach(t => {
-t.classList.toggle("active", t.dataset.tab === "ao-vivo");
-});
+sortCol = null;
+paginaAtual = 1;
 renderAoVivo();
 iniciarAtualizacaoAoVivo();
 return;
@@ -1609,9 +1555,6 @@ if (abaAtual === aba) return;
 abaAtual = aba;
 sortCol = null;
 paginaAtual = 1;
-document.querySelectorAll(".tabs .tab").forEach(t => {
-t.classList.toggle("active", t.dataset.tab === aba);
-});
 const sel = document.getElementById("ordenar");
 if (sel) sel.innerHTML = `<option value="inicio-asc" selected>${tx("Data")}</option>`;
 if (!carregado[aba]) {
@@ -1621,25 +1564,13 @@ aplicarFiltros();
 }
 }
 function renderAoVivo(opcoes = {}) {
-const agora = Date.now();
-const duracao = 2 * 60 * 60 * 1000;
-// Ao vivo é apenas uma visualização temporária.
-// Não altera abertos/fechados, filtros, ledger ou dados usados pelo CSV.
-let base = filtrarExcluidos([...(abertos || []), ...(fechados || [])]);
-const termo = document.getElementById("filtroTitulo")?.value.toLowerCase().trim() || "";
-if (termo) base = base.filter(d => BettyI18n.tituloContem(tituloExibicao(d), termo));
-base = filtrarPorPlataforma(base);
-base = filtrarPorEsporte(base);
-if (filtroDataDia) base = base.filter(d => apostaNoDia(d, filtroDataDia));
-const listaAoVivo = base.filter(d => {
-const inicio = dataInicioAposta(d);
-if (!inicio) return false;
-const inicioMs = inicio.getTime();
-return Number.isFinite(inicioMs) && inicioMs <= agora && agora < inicioMs + duracao;
-});
+// Ao vivo é apenas uma visualização temporária (posicoes.js, basePosicoes).
+// Não altera abertos/fechados, ledger ou dados usados pelo CSV.
+const listaAoVivo = filtrarPosicoes(basePosicoes("ao-vivo"));
 // Mostra exatamente a mesma tabela normal de Posições.
 // Não agrupa por evento/mercado: cada aposta permanece como uma linha.
 listaAoVivo.sort((a, b) => compararLinhas(a, b));
+agruparPosicoes(listaAoVivo);
 listaFiltradaAtual = listaAoVivo;
 if (!opcoes.manterPagina) paginaAtual = 1;
 renderizarPagina();
@@ -4098,121 +4029,6 @@ function getDadosAtuais() {
 const lista = abaAtual === "aberto" ? abertos : fechados;
 return filtrarExcluidos(lista);
 }
-function filtrarPorPlataforma(lista) {
-lista = filtrarExcluidos(lista);
-const plat = filtroCasaAtual || "todas";
-if (CASAS_STAKE.includes(plat)) return lista.filter(d => casaDaAposta(d) === plat);
-return lista;
-}
-function atualizarFiltroEsportePosicoes() {
-atualizarFiltrosCasasComApostas();
-const select = document.getElementById("filtroEsporteSelect");
-if (!select) return;
-const selecionado = filtroEsportePosicoesAtual || "todos";
-const categoriasPresentes = new Set();
-// As abertas estão em memória; as fechadas permanentes vêm do resumo do
-// SQLite, que já respeita o período configurado para cada casa.
-for (const aposta of [...(abertos || []), ...(fechados || [])]) {
-const categoria = classificarAposta(aposta);
-if (categoria) categoriasPresentes.add(categoria);
-}
-for (const categoria of (resumoDashboardDb?.categorias || [])) {
-if (categoria) categoriasPresentes.add(categoria);
-}
-const ordem = typeof ORDEM_CATEGORIA === "undefined" ? [] : ORDEM_CATEGORIA;
-const opcoes = ordem.filter(categoria => categoriasPresentes.has(categoria))
-.concat([...categoriasPresentes].filter(categoria => !ordem.includes(categoria)).sort((a, b) => a.localeCompare(b, "pt-BR")));
-const assinatura = opcoes.join("\u001f");
-if (select.dataset.categorias !== assinatura) {
-select.innerHTML = `<option value="todos">${tx("Todos")}</option>` + opcoes.map(esporte =>
-`<option value="${escapeHtml(esporte)}">${escapeHtml(tx(esporte))}</option>`
-).join("");
-select.dataset.categorias = assinatura;
-}
-select.value = opcoes.includes(selecionado) ? selecionado : "todos";
-filtroEsportePosicoesAtual = select.value;
-}
-function atualizarFiltrosCasasComApostas() {
-// O resumo confirmado inclui o histórico completo, sem depender da página aberta.
-if (!resumoDashboardDb) return;
-const fechadas = new Set((resumoDashboardDb.porSite || [])
-.filter(row => Number(row.total) > 0).map(row => row.chave));
-const posicoes = new Set(fechadas);
-for (const aposta of [...(abertos || []), ...(fechados || [])]) posicoes.add(aposta._platform || 'polymarket');
-// O calendário usa os filtros do Histórico (historico.js), com as próprias contagens.
-const select = document.getElementById('filtroCasaSelect');
-if (!select) return;
-const disponiveis = CASAS_STAKE.filter(casa => posicoes.has(casa));
-const assinatura = disponiveis.join('|');
-if (select.dataset.casasComApostas !== assinatura) {
-select.innerHTML = '<option value="todas">' + tx('Todas') + '</option>' +
-disponiveis.map(casa => '<option value="' + casa + '">' + escapeHtml(NOMES_CASAS[casa]) + '</option>').join('');
-select.dataset.casasComApostas = assinatura;
-}
-select.value = posicoes.has(filtroCasaAtual) ? filtroCasaAtual : 'todas';
-filtroCasaAtual = select.value;
-}
-function filtrarPorEsporte(lista) {
-const esporte = filtroEsportePosicoesAtual || "todos";
-if (esporte === "todos") return lista;
-return lista.filter(d => classificarAposta(d) === esporte);
-}
-function alterarFiltroEsportePosicoes(valor) {
-filtroEsportePosicoesAtual = valor || "todos";
-paginaAtual = 1;
-if (abaAtual === "ao-vivo") renderAoVivo();
-else aplicarFiltros();
-}
-function toggleCasaPopup(ev) {
-if (ev) ev.stopPropagation();
-const popup = document.getElementById("casaPopup");
-if (!popup) return;
-// fecha o de data se estiver aberto
-if (calendarioAberto) fecharPopupCalendario();
-casaPopupAberto = !casaPopupAberto;
-if (casaPopupAberto) {
-popup.classList.add("open");
-setTimeout(() => document.addEventListener("click", fecharCasaFora), 0);
-} else {
-fecharPopupCasa();
-}
-}
-function fecharCasaFora(ev) {
-const popup = document.getElementById("casaPopup");
-const box = document.getElementById("filtroCasaBox");
-if (popup && !popup.contains(ev.target) && box && !box.contains(ev.target)) {
-fecharPopupCasa();
-}
-}
-function fecharPopupCasa() {
-const popup = document.getElementById("casaPopup");
-if (popup) popup.classList.remove("open");
-casaPopupAberto = false;
-document.removeEventListener("click", fecharCasaFora);
-}
-function alterarFiltroCasa(valor) {
-filtroCasaAtual = valor || "todas";
-aplicarFiltros();
-}
-function selecionarCasa(valor, ev) {
-if (ev) ev.stopPropagation();
-filtroCasaAtual = valor;
-const labels = { todas: tx("Todas"), ...NOMES_CASAS };
-const labelEl = document.getElementById("casaValueLabel");
-if (labelEl) {
-labelEl.textContent = labels[valor] || tx("Todas");
-labelEl.classList.remove(...CASAS_STAKE.map(casa => "casa-" + casa));
-if (CASAS_STAKE.includes(valor)) labelEl.classList.add("casa-" + valor);
-}
-const popup = document.getElementById("casaPopup");
-if (popup) {
-popup.querySelectorAll("button").forEach(b => {
-b.classList.toggle("active", b.dataset.value === valor);
-});
-}
-fecharPopupCasa();
-aplicarFiltros();
-}
 function getPnl(d) {
 const bruto = (abaAtual === "aberto" || abaAtual === "ao-vivo") ? d.cashPnl : d.realizedPnl;
 const pnl = Number(bruto ?? 0);
@@ -4313,7 +4129,6 @@ if (!resumoHistoricoPodeSerPublicado(versao)) return null;
 if (chavePeriodoFechadasConfigurado() === chave) {
 resumoDashboardDb = data;
 resumoDashboardDbChave = chave;
-atualizarFiltroEsportePosicoes();
 }
 return data;
 })
@@ -4445,155 +4260,6 @@ month: "2-digit",
 day: "2-digit",
 });
 return ymdBrasil.formato.format(dt); // YYYY-MM-DD
-}
-function apostaNoDia(d, ymd) {
-if (!ymd) return true;
-const dt = dataPosicaoTabela(d);
-if (!dt) return false;
-return ymdBrasil(dt) === ymd;
-}
-function renderFiltroDataBox() {
-const valEl = document.getElementById("dataValueLabel");
-if (!valEl) return;
-const box = document.getElementById("filtroDataBox");
-if (filtroDataDia) {
-const [yy, mm, dd] = filtroDataDia.split("-");
-valEl.textContent = BettyI18n.dataCompleta(dd, mm, yy);
-valEl.classList.add("active");
-if (box) box.setAttribute("aria-label", tx("Filtrar por data: {data}", { data: BettyI18n.dataCompleta(dd, mm, yy) }));
-} else {
-valEl.textContent = tx("Todas");
-valEl.classList.remove("active");
-if (box) box.setAttribute("aria-label", tx("Filtrar por data: Todas"));
-}
-}
-function toggleDatePopup(ev) {
-if (ev) ev.stopPropagation();
-fecharExportPopup();
-const popup = document.getElementById("datePopup");
-if (!popup) return;
-if (casaPopupAberto) fecharPopupCasa();
-calendarioAberto = !calendarioAberto;
-if (calendarioAberto) {
-if (filtroDataDia) {
-const [yy, mm] = filtroDataDia.split("-");
-calendarioMes = new Date(parseInt(yy, 10), parseInt(mm, 10) - 1, 1);
-} else {
-const hoje = new Date();
-calendarioMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
-}
-renderCalendarPopup();
-popup.classList.add("open");
-const box = document.getElementById("filtroDataBox");
-if (box) box.setAttribute("aria-expanded", "true");
-requestAnimationFrame(() => posicionarDatePopup());
-document.addEventListener("scroll", fecharPopupCalendario, true);
-setTimeout(() => document.addEventListener("click", fecharCalendarioFora), 0);
-} else {
-fecharPopupCalendario();
-}
-}
-function fecharCalendarioFora(ev) {
-const popup = document.getElementById("datePopup");
-const box = document.getElementById("filtroDataBox");
-if (popup && !popup.contains(ev.target) && box && !box.contains(ev.target)) {
-fecharPopupCalendario();
-}
-}
-function fecharPopupCalendario() {
-const popup = document.getElementById("datePopup");
-if (popup) {
-popup.classList.remove("open");
-popup.style.top = "";
-popup.style.left = "";
-}
-const box = document.getElementById("filtroDataBox");
-if (box) box.setAttribute("aria-expanded", "false");
-calendarioAberto = false;
-document.removeEventListener("click", fecharCalendarioFora);
-document.removeEventListener("scroll", fecharPopupCalendario, true);
-}
-function navegarMesCalendario(delta, ev) {
-if (ev) ev.stopPropagation();
-calendarioMes = new Date(calendarioMes.getFullYear(), calendarioMes.getMonth() + delta, 1);
-renderCalendarPopup();
-}
-function posicionarDatePopup() {
-const popup = document.getElementById("datePopup");
-const box = document.getElementById("filtroDataBox");
-if (!popup || !box || !popup.classList.contains("open")) return;
-const r = box.getBoundingClientRect();
-const gap = 8;
-const margin = 8;
-const w = popup.offsetWidth || 260;
-const h = popup.offsetHeight || 330;
-let left = r.left;
-let top = r.bottom + gap;
-if (left + w > window.innerWidth - margin) left = window.innerWidth - w - margin;
-if (left < margin) left = margin;
-if (top + h > window.innerHeight - margin) top = Math.max(margin, r.top - h - gap);
-popup.style.left = `${left}px`;
-popup.style.top = `${top}px`;
-}
-function renderCalendarPopup() {
-const popup = document.getElementById("datePopup");
-if (!popup) return;
-const ano = calendarioMes.getFullYear();
-const mes = calendarioMes.getMonth();
-const nomesMes = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
-const primeiroDiaSemana = new Date(ano, mes, 1).getDay();
-const diasNoMes = new Date(ano, mes + 1, 0).getDate();
-const diasMesAnterior = new Date(ano, mes, 0).getDate();
-const hojeYmd = ymdBrasil(new Date());
-const pad2 = n => String(n).padStart(2, "0");
-let cells = "";
-for (let i = primeiroDiaSemana - 1; i >= 0; i--) {
-cells += `<div class="day other">${diasMesAnterior - i}</div>`;
-}
-for (let d = 1; d <= diasNoMes; d++) {
-const ymd = `${ano}-${pad2(mes + 1)}-${pad2(d)}`;
-let cls = "day";
-if (ymd === hojeYmd) cls += " today";
-if (filtroDataDia === ymd) cls += " selected";
-cells += `<div class="${cls}" data-on-click="selecionarDiaCalendario('${ymd}', event)">${d}</div>`;
-}
-const resto = (primeiroDiaSemana + diasNoMes) % 7;
-if (resto !== 0) {
-for (let d = 1; d <= 7 - resto; d++) cells += `<div class="day other">${d}</div>`;
-}
-popup.innerHTML = `
-<div class="date-popup-head">
-<span>${tx("{mes} de {ano}", { mes: tx(nomesMes[mes]), ano })}</span>
-<div class="date-popup-nav">
-<button type="button" data-on-click="navegarMesCalendario(-1, event)">‹</button>
-<button type="button" data-on-click="navegarMesCalendario(1, event)">›</button>
-</div>
-</div>
-<div class="date-grid">
-${(BettyI18n.idioma === "en" ? ["S", "M", "T", "W", "T", "F", "S"] : ["D", "S", "T", "Q", "Q", "S", "S"]).map(dia => `<div class="dow">${dia}</div>`).join("")}
-${cells}
-</div>
-<div class="date-popup-foot">
-<button type="button" class="limpar" data-on-click="limparFiltroData(event)">${tx("Limpar")}</button>
-<button type="button" data-on-click="selecionarDiaCalendario('${hojeYmd}', event)">${tx("Hoje")}</button>
-</div>
-`;
-}
-function selecionarDiaCalendario(ymd, ev) {
-if (ev) ev.stopPropagation();
-filtroDataDia = (filtroDataDia === ymd) ? null : ymd;
-renderFiltroDataBox();
-fecharPopupCalendario();
-if (abaAtual === "ao-vivo") renderAoVivo();
-else aplicarFiltros();
-}
-function limparFiltroData(ev) {
-if (ev) ev.stopPropagation();
-filtroDataDia = null;
-renderFiltroDataBox();
-fecharPopupCalendario();
-if (abaAtual === "ao-vivo") renderAoVivo();
-else aplicarFiltros();
 }
 // manterPagina=true: refresh automático não pode tirar o usuário da página
 // em que ele está. Só uma mudança de filtro/ordem volta para a página 1.
@@ -4746,18 +4412,11 @@ carregarFiltrosHist();
 lista = lista.filter(d => apostaNoPeriodoFechadasConfigurado(d) && correspondeFiltrosHist(d));
 hist.diasPagina = null;
 } else {
-const termo = document.getElementById("filtroTitulo").value.toLowerCase().trim();
-if (termo) {
-lista = lista.filter(d => BettyI18n.tituloContem(tituloExibicao(d), termo));
-}
-lista = filtrarPorPlataforma(lista);
-lista = filtrarPorEsporte(lista);
-if (filtroDataDia) {
-lista = lista.filter(d => apostaNoDia(d, filtroDataDia));
-}
+// Posições: os filtros de posicoes.js.
+lista = filtrarPosicoes(lista);
 }
 lista.sort((a, b) => compararLinhas(a, b));
-agruparAbertasPorCasa(lista);
+if (abaAtual !== "fechado") agruparPosicoes(lista);
 listaFiltradaAtual = lista;
 if (!opcoes.manterPagina) paginaAtual = 1;
 renderizarStats();
@@ -4881,9 +4540,14 @@ else if (sortCol === "odd") cmp = getOddNum(a) - getOddNum(b);
 else if (sortCol === "stake") cmp = getStake(a) - getStake(b);
 else if (sortCol === "pnl") cmp = getPnl(a) - getPnl(b);
 else if (sortCol === "roi") cmp = roiDaAposta(a) - roiDaAposta(b);
+else if (sortCol === "lucro") {
+const lucro = d => { const v = getLucroSeVencer(d); return Number.isFinite(v) ? v : -Infinity; };
+const la = lucro(a), lb = lucro(b);
+cmp = la === lb ? 0 : la < lb ? -1 : 1;
+}
 return sortDir === "asc" ? cmp : -cmp;
 }
-const ordem = document.getElementById("ordenar").value;
+const ordem = document.getElementById("ordenar")?.value || "inicio-asc";
 
 if (ordem === "inicio-asc") {
 // Ativas: evento mais cedo primeiro. Fechadas: realização mais recente.
@@ -4907,38 +4571,6 @@ sortCol = col;
 sortDir = (col === "titulo" || col === "data") ? "asc" : "desc";
 }
 aplicarFiltros();
-}
-function montarThData() {
-const sortActive = sortCol === "data";
-const sortInd = sortActive ? (sortDir === "asc" ? "▲" : "▼") : "⇅";
-const sortCls = sortActive ? " sorted" : "";
-const tituloData = abaAtual === "fechado" ? tx("Data de fechamento") : tx("Data do evento");
-const ajudaData = abaAtual === "fechado" ? ' title="' + tx("Data da venda ou resolução da aposta") + '"' : ' title="' + tx("Data e horário da partida ou evento") + '"';
-return `<th class="col-data sortable${sortCls}"${ajudaData} data-on-click="ordenarPorColuna('data')">${tituloData}<span class="sort-ind">${sortInd}</span></th>`;
-}
-function montarThead() {
-function th(col, label, extraClass) {
-const active = sortCol === col;
-const ind = active ? (sortDir === "asc" ? "▲" : "▼") : "⇅";
-const sorted = active ? " sorted" : "";
-return `<th class="${extraClass} sortable${sorted}" data-on-click="ordenarPorColuna('${col}')">${label}<span class="sort-ind">${ind}</span></th>`;
-}
-return `<thead><tr>
-${montarThData()}
-<th class="col-casa">${tx("Casa")}</th>
-${th("titulo", tx("Jogo"), "col-jogo")}
-<th class="col-aposta">${tx("Aposta")}</th>
-${th("odd", tx("Odd"), "col-mid")}
-${th("stake", "Stake ($)", "col-mid col-stake")}
-${abaAtual === "ao-vivo" ? '<th class="col-profit" title="' + tx("Lucro líquido estimado se a aposta vencer") + '">Profit</th>' : ""}
-${th("pnl", "PnL", "col-num")}
-</tr></thead>`;
-}
-function quantidadeColunasTabela() {
-return abaAtual === "ao-vivo" ? 8 : 7;
-}
-function classeTabelaAtual() {
-return abaAtual === "ao-vivo" ? ' class="positions-table live-positions-table"' : ' class="positions-table"';
 }
 function renderizarPagina() {
 const porPagina = itensPorPagina();
@@ -5005,113 +4637,8 @@ pager.innerHTML = html;
 function renderizarTabela(lista) {
 // Histórico > Lista: tabela própria, agrupada por dia (historico.js).
 if (abaAtual === "fechado") return renderTabelaHistorico(lista);
-const content = document.getElementById("content");
-const cols = quantidadeColunasTabela();
-if (lista.length === 0) {
-// Durante a inicialização/refresh não mostramos uma tabela vazia.
-// Só exibimos "Nenhuma posição" depois que um snapshot vivo foi
-// confirmado pela API.
-if (carregandoAba && !snapshotAoVivoConfirmado) {
-content.innerHTML = `
-<table${classeTabelaAtual()}>
-${montarThead()}
-<tbody><tr class="linha-vazia"><td colspan="${cols}"><div class="estado-vazio carregando"><span class="giro" aria-hidden="true"></span><span>${tx("Carregando posições…")}</span></div></td></tr></tbody>
-</table>`;
-return;
-}
-const termoBusca = (document.getElementById("filtroTitulo")?.value || "").trim();
-const comFiltro = Boolean(termoBusca || filtroDataDia || filtroCasaAtual !== "todas" || filtroEsportePosicoesAtual !== "todos");
-let titulo, texto, acao = "";
-if (filtroDataDia) {
-const [yy, mm, dd] = filtroDataDia.split("-");
-titulo = tx("Nenhuma aposta em {data}", { data: BettyI18n.dataCompleta(dd, mm, yy) });
-texto = tx("Escolha outro dia ou veja o período inteiro.");
-acao = '<button type="button" class="btn" data-on-click="limparFiltroData()">' + tx("Limpar data") + '</button>';
-} else if (comFiltro) {
-titulo = tx("Nada encontrado com estes filtros");
-texto = termoBusca ? tx("Nenhuma posição corresponde a \u201c{termo}\u201d.", { termo: escapeHtml(termoBusca) }) : tx("Ajuste a casa ou o esporte.");
-acao = '<button type="button" class="btn" data-on-click="limparBuscaEFiltros()">' + tx("Limpar filtros") + '</button>';
-} else if (abaAtual === "fechado") {
-titulo = tx("Nenhuma aposta fechada ainda");
-texto = tx("As apostas aparecem aqui quando são vendidas ou resolvidas.");
-} else if (abaAtual === "ao-vivo") {
-titulo = tx("Nenhum jogo ao vivo agora");
-texto = tx("As posições em jogos que já começaram aparecem aqui.");
-} else {
-titulo = tx("Nenhuma posição em aberto");
-texto = tx("Suas apostas em aberto nas casas conectadas aparecem aqui.");
-}
-content.innerHTML = `
-<table${classeTabelaAtual()}>
-${montarThead()}
-<tbody>
-<tr class="linha-vazia">
-<td colspan="${cols}"><div class="estado-vazio"><b>${titulo}</b><span>${texto}</span>${acao}</div></td>
-</tr>
-</tbody>
-</table>`;
-return;
-}
-const isAberto = abaAtual === "aberto";
-const isAoVivo = abaAtual === "ao-vivo";
-let casaAnterior = null;
-const rows = lista.map(d => {
-const grupo = linhaGrupoCasa(d, casaAnterior, cols);
-casaAnterior = casaDaAposta(d);
-const pnl = getPnl(d);
-const pnlClass = pnl > 0 ? "pnl-positive" : pnl < 0 ? "pnl-negative" : "";
-const stake = getStake(d);
-const odd = getOdd(d);
-const lucroSeVencer = isAoVivo ? getLucroSeVencer(d) : null;
-const lucroClass = Number.isFinite(lucroSeVencer) ? "profit-potential" : "";
-const lucroLabel = Number.isFinite(lucroSeVencer) ? `${lucroSeVencer >= 0 ? "+" : ""}$${lucroSeVencer.toFixed(2)}` : "—";
-const plat = casaDaAposta(d);
-const link = plat === "kalshi" ? linkKalshi(d)
-: plat === "predict" ? "https://predict.fun/" + (d._marketSlug ? "market/" + encodeURIComponent(d._marketSlug) : "")
-: plat === "sxbet" ? "https://sx.bet/"
-: plat === "cloudbet" ? "https://www.cloudbet.com/"
-: plat === "betdex" ? "https://www.betdex.com/"
-: (d.eventSlug || d.slug) ? `https://polymarket.com/event/${d.eventSlug || d.slug}` : "#";
-const casaLabel = NOMES_CASAS[plat];
-const esporteLabel = classificarAposta(d);
-const dtInicio = dataPosicaoTabela(d, isAberto || isAoVivo);
-const inicioJogo = abaAtual === "fechado" && plat === "predict" && dataInicioAposta(d);
-if (dtInicio || inicioJogo) {
-renderizarTabela.formatoData ||= new Intl.DateTimeFormat(BettyI18n.locale, {
-day: "2-digit",
-month: "2-digit",
-year: "numeric",
-hour: "2-digit",
-minute: "2-digit",
-timeZone: "America/Sao_Paulo"
-});
-}
-const dataCol = dtInicio ? renderizarTabela.formatoData.format(dtInicio) : "—";
-const tituloOriginal = tituloExibicao(d) || '—';
-const tituloPosicao = BettyI18n.tTitulo(tituloOriginal);
-const colunasPosicao = BettyI18n.tColunas(BettyMarketTitles.positionColumns(tituloOriginal,d.outcome,d));
-const descricaoJogo = inicioJogo ? " · " + tx("Início {data}", { data: renderizarTabela.formatoData.format(inicioJogo) }) : "";
-return `${grupo}
-<tr>
-<td class="col-data" data-label="${abaAtual === 'fechado' ? tx('Data de fechamento') : tx('Data do evento')}">${dataCol}</td>
-<td class="col-casa" data-label="${tx('Casa')}"><img class="casa-logo" src="/assets/platforms/${plat}.png" alt="${escapeHtml(casaLabel)}" title="${escapeHtml(casaLabel)}"></td>
-<td class="title-cell col-jogo" data-label="${tx('Jogo')}"><a href="${link}" target="_blank" rel="noopener" title="${escapeHtml(tx(esporteLabel) + ' — ' + tituloPosicao + descricaoJogo)}" aria-label="${escapeHtml(tx(esporteLabel) + ': ' + colunasPosicao.game + descricaoJogo)}">${iconeCategoria(esporteLabel)}${escapeHtml(colunasPosicao.game)}</a></td>
-<td class="title-cell col-aposta" data-label="${tx('Aposta')}"><a href="${link}" target="_blank" rel="noopener" title="${escapeHtml(tituloPosicao)}">${escapeHtml(colunasPosicao.bet)}</a></td>
-<td class="col-mid mono" data-label="${tx('Odd')}"${plat === "predict" && d.avgPrice > 0 ? ` title="${tx("Preço médio de entrada: {preco}¢ por cota", { preco: (100 * d.avgPrice).toFixed(1).replace(".", BettyI18n.idioma === "en" ? "." : ",") })}"` : ""}>${odd}</td>
-<td class="col-mid col-stake mono" data-label="Stake">$${stake.toFixed(2)}</td>
-${isAoVivo ? `<td class="col-profit live-profit-cell mono ${lucroClass}" data-label="Profit" title="${tx("Lucro líquido estimado se a aposta vencer")}">${lucroLabel}</td>` : ""}
-<td class="col-num pnl-cell mono ${pnlClass}" data-label="PnL">${(isAberto || isAoVivo) && semCotacao(d) && d.cashPnl == null ? "—" : `${pnl >= 0 ? "+" : ""}$${pnl.toFixed(2)}`}</td>
-</tr>
-`;
-}).join("");
-content.innerHTML = `
-<table${classeTabelaAtual()}>
-${montarThead()}
-<tbody>
-${rows}
-</tbody>
-</table>
-`;
+// Posições (Ativas e Ao vivo): posicoes.js.
+return renderTabelaPosicoes(lista);
 }
 function escapeHtml(str) {
 return String(str)
@@ -5499,43 +5026,6 @@ const abs = Math.abs(v);
 return (v < 0 ? "-$" : "$") + abs.toFixed(abs >= 1000 ? 0 : 2);
 }
 // ===== Exportação CSV =====
-function fecharExportPopup(retornarFoco = false) {
-const popup = document.getElementById("csvExportPopup");
-const trigger = document.querySelector(".btn-download-csv");
-if (!popup || popup.hidden) return;
-popup.hidden = true;
-trigger?.setAttribute("aria-expanded", "false");
-if (retornarFoco) trigger?.focus();
-}
-function toggleExportPopup(ev) {
-ev?.stopPropagation();
-const popup = document.getElementById("csvExportPopup");
-const trigger = document.querySelector(".btn-download-csv");
-if (!popup || !trigger) return;
-if (!popup.hidden) { fecharExportPopup(true); return; }
-fecharPopupCalendario();
-popup.hidden = false;
-trigger.setAttribute("aria-expanded", "true");
-posicionarExportPopup();
-document.getElementById("escopoCSV")?.focus({ preventScroll: true });
-}
-function posicionarExportPopup() {
-const popup = document.getElementById("csvExportPopup");
-const trigger = document.querySelector(".btn-download-csv");
-if (!popup || popup.hidden || !trigger) return;
-const rect = trigger.getBoundingClientRect();
-if (rect.bottom < 0 || rect.top > window.innerHeight) { fecharExportPopup(); return; }
-popup.style.left = `${Math.max(8, Math.min(rect.right - popup.offsetWidth, window.innerWidth - popup.offsetWidth - 8))}px`;
-popup.style.top = `${Math.max(8, Math.min(rect.bottom + 8, window.innerHeight - popup.offsetHeight - 8))}px`;
-}
-document.addEventListener("click", ev => {
-if (!ev.target.closest(".csv-export-wrap")) fecharExportPopup();
-});
-document.addEventListener("keydown", ev => {
-if (ev.key === "Escape") fecharExportPopup(true);
-});
-window.addEventListener("resize", posicionarExportPopup);
-document.addEventListener("scroll", posicionarExportPopup, true);
 function csvEsc(v) {
 const s = String(v == null ? "" : v);
 return /[";,\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
@@ -5573,7 +5063,7 @@ aviso.hidden = false;
 clearTimeout(temporizadorAvisoDownload);
 temporizadorAvisoDownload = setTimeout(() => { aviso.hidden = true; }, 8000);
 }
-// `escopoPedido`: o do Histórico ('hist' ou 'all'); sem ele, o do popup de Posições.
+// `escopoPedido`: o do Histórico ('hist' ou 'all') ou o de Posições ('open' ou 'all').
 async function baixarCSVPosicoes(escopoPedido) {
 const botao = escopoPedido ? null : document.querySelector(".csv-export-confirm");
 if (botao?.disabled) return;
@@ -5590,18 +5080,21 @@ try {
 // de uma coleção durante a transição de aberta para fechada.
 const scope = typeof escopoPedido === 'string' ? escopoPedido : document.getElementById('escopoCSV')?.value || 'all';
 const exportedAt = new Date().toISOString();
-const scopeLabel = tx({ all: 'Todo o histórico carregado; inclui manuais e antigas', periods: 'Períodos por casa; abertas sem filtro de período', stats: 'Somente fechadas; mesmos filtros das estatísticas', hist: 'Somente fechadas; mesmos filtros do Histórico' }[scope]);
-const filters = scope === 'all' ? {} : scope === 'hist' ? filtrosCsvHist() : {
+const scopeLabel = tx({ all: 'Todo o histórico carregado; inclui manuais e antigas', periods: 'Períodos por casa; abertas sem filtro de período', stats: 'Somente fechadas; mesmos filtros das estatísticas', hist: 'Somente fechadas; mesmos filtros do Histórico', open: 'Somente posições em aberto; mesmos filtros de Posições' }[scope]);
+const filters = scope === 'all' ? {} : scope === 'hist' ? filtrosCsvHist() : scope === 'open' ? filtrosCsvPos() : {
 periodosPorCasa: PERIODO_FECHADAS_CONFIGURADO,
 ...(scope === 'stats' ? { casas: selecaoEstat.casa, categorias: selecaoEstat.categoria, mercados: selecaoEstat.mercado, oddsRanges: selecaoEstat.odds, inicio: dataInicioEstat, fim: dataFimEstat } : {})
 };
-const apostasAbertas = (scope === 'stats' || scope === 'hist' ? [] : (abertos || [])).map((d, i) => ({
+const apostasAbertas = (scope === 'stats' || scope === 'hist' ? [] : scope === 'open' ? posicoesParaCsv() : (abertos || [])).map((d, i) => ({
 ...d,
 _statusExport: "Aberta",
 _exportIndex: i
 }));
 // A exportação sempre lê o ledger completo do SQLite. A tabela pode estar na
-// página 1 com 20 linhas, mas isso nunca reduz o CSV.
+// página 1 com 20 linhas, mas isso nunca reduz o CSV. As posições em aberto
+// de Posições ('open') não levam fechadas.
+let apostasFechadas = [];
+if (scope !== 'open') {
 const respostaFechadas = await fetch('/api/history/closed/export', { cache: 'no-store' });
 if (!respostaFechadas.ok) throw new Error('exportação do histórico HTTP ' + respostaFechadas.status);
 const dadosFechados = await respostaFechadas.json();
@@ -5611,14 +5104,15 @@ const selecionadas = BettyAudit.selectExport({ open: [], closed: dadosFechados.f
 housePeriod: apostaNoPeriodoFechadasConfigurado,
 statsFilter: scope === 'hist' ? correspondeFiltrosHist : correspondeFiltrosEstat
 });
-const apostasFechadas = selecionadas.closed.map((d, i) => ({
+apostasFechadas = selecionadas.closed.map((d, i) => ({
 ...d,
 _statusExport: "Fechada",
 _exportIndex: i
 }));
+}
 const rows = apostasAbertas.concat(apostasFechadas);
 if (!rows.length) {
-alert(tx(scope === 'hist' ? "Nenhuma aposta com estes filtros para exportar." : "Ainda não há apostas carregadas para exportar."));
+alert(tx(scope === 'hist' ? "Nenhuma aposta com estes filtros para exportar." : scope === 'open' ? "Nenhuma posição em aberto com estes filtros para exportar." : "Ainda não há apostas carregadas para exportar."));
 return;
 }
 rows.sort((a,b) => {
@@ -5662,7 +5156,7 @@ d._statusExport === 'Aberta' && d.cashPnl != null ? String(d.cashPnl) : '',
 syncExportAt[casaDaAposta(d)] || '', dadosFechados.exportedAt || ''
 ].map(csvEsc).join(";"));
 });
-const nomeArquivo = `betty-apostas-${scope === 'hist' ? 'historico' : scope}-${new Date().toISOString().slice(0,10)}.csv`;
+const nomeArquivo = `betty-apostas-${scope === 'hist' ? 'historico' : scope === 'open' ? 'posicoes' : scope}-${new Date().toISOString().slice(0,10)}.csv`;
 const conteudoCsv = "\ufeff" + lines.join("\r\n");
 const blob = new Blob([conteudoCsv], { type:"text/csv;charset=utf-8;" });
 // Mantém compatibilidade com navegadores baseados em Edge antigos. No app, o
@@ -7545,7 +7039,7 @@ const positionBadge=document.getElementById('sidebarPositionCount');
 // Nos dados salvos, lista vazia pode ser só falta de cache: o zero espera a confirmação.
 if (positionBadge) { positionBadge.hidden=!(snapshotAoVivoConfirmado || (exibindoDadosSalvos && abertos.length)); positionBadge.textContent=String(abertos.length); }
 if (viewAtual === "calendario") renderProfitCalendar();
-atualizarFiltroEsportePosicoes();
+atualizarModoPos();
 // Ao vivo é apenas uma visualização derivada das posições.
 // Após qualquer refresh, nunca renderizar a lista normal/fechada por cima dela.
 if (viewAtual === "posicoes" && abaAtual === "ao-vivo") {
@@ -7844,44 +7338,3 @@ function pintarMiniGraficosVisao() {
   }
 }
 
-// ===== Abertas agrupadas por casa (layout v2) =====
-// Sem ordenação manual, as abertas ficam agrupadas por casa (na ordem do
-// menu), mantendo a ordem por data dentro de cada grupo. O cabeçalho de cada
-// grupo traz o total da casa no filtro atual, não só da página.
-let gruposAbertasAtuais = null;
-function agruparAbertasPorCasa(lista) {
-  gruposAbertasAtuais = null;
-  if (abaAtual !== "aberto" || sortCol) return;
-  const ordem = new Map(CASAS_STAKE.map((casa, i) => [casa, i]));
-  const posicao = new Map(lista.map((d, i) => [d, i]));
-  lista.sort((a, b) => (ordem.get(casaDaAposta(a)) ?? 99) - (ordem.get(casaDaAposta(b)) ?? 99) || posicao.get(a) - posicao.get(b));
-  gruposAbertasAtuais = new Map();
-  for (const d of lista) {
-    const casa = casaDaAposta(d);
-    const g = gruposAbertasAtuais.get(casa) || { n: 0, stake: 0, pnl: 0, semCotacao: 0 };
-    g.n += 1;
-    g.stake += getStake(d);
-    if (semCotacao(d) && d.cashPnl == null) g.semCotacao += 1;
-    else g.pnl += getPnl(d);
-    gruposAbertasAtuais.set(casa, g);
-  }
-}
-function linhaGrupoCasa(d, casaAnterior, cols) {
-  if (!gruposAbertasAtuais || abaAtual !== "aberto") return "";
-  const casa = casaDaAposta(d);
-  if (casa === casaAnterior) return "";
-  const g = gruposAbertasAtuais.get(casa);
-  if (!g) return "";
-  const nome = NOMES_CASAS[casa] || casa;
-  const semValor = g.semCotacao === g.n;
-  const pnl = semValor ? "—" : `${g.pnl >= 0 ? "+" : "-"}$${Math.abs(g.pnl).toFixed(2)}`;
-  const classe = semValor ? "" : g.pnl > 0 ? "pnl-positive" : g.pnl < 0 ? "pnl-negative" : "";
-  return `<tr class="grupo-casa"><td colspan="${cols}"><div class="grupo-casa-linha"><img class="casa-logo" src="/assets/platforms/${casa}.png" alt=""><strong>${escapeHtml(nome)}</strong><span class="grupo-casa-meta">${tx(g.n === 1 ? "{n} aberta" : "{n} abertas", { n: g.n })}</span><span class="grupo-casa-tot">Stake <b>$${g.stake.toFixed(2)}</b> · PnL <b class="${classe}">${pnl}</b></span></div></td></tr>`;
-}
-
-// Estado vazio das tabelas: limpa a busca e todos os filtros de uma vez.
-function limparBuscaEFiltros() {
-  const busca = document.getElementById("filtroTitulo");
-  if (busca) busca.value = "";
-  resetarFiltrosTabela({ renderizar: true });
-}

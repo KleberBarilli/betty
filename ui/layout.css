@@ -181,14 +181,11 @@ h1, .topbar h1 {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.historico-modo { display: none; margin-top: 12px; }
+.historico-modo, .posicoes-modo { display: none; margin-top: 12px; }
 body[data-secao="historico"] .historico-modo { display: inline-flex; }
+body[data-secao="posicoes"] .posicoes-modo { display: inline-flex; }
 
 /* ---------- Seções que dividem uma view ---------- */
-/* Posições: só abertas e ao vivo. Histórico: só fechadas (sem abas). */
-html body[data-secao="posicoes"] #toolbarSection .tabs .tab[data-tab="fechado"] { display: none !important; }
-html body[data-secao="historico"] #toolbarSection .tabs { display: none !important; }
-
 /* Conexões e Configurações dividem a view de configuração. */
 body[data-secao="conexoes"] #configView > .config-card:not(#connectionsCard),
 body[data-secao="conexoes"] #configView > .config-actions { display: none !important; }
@@ -410,21 +407,6 @@ button.visao-linha:focus-visible { outline: 2px solid var(--accent); outline-off
   background: var(--card) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 12px 28px -18px #000;
 }
-.positions-table th {
-  color: var(--muted-2) !important;
-  font-size: 0.68rem !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.07em;
-  background: transparent !important;
-  border-bottom: 1px solid var(--border) !important;
-}
-.positions-table tbody tr { transition: background 0.1s; }
-.positions-table tbody tr:hover td { background: var(--hover); }
-.positions-table td { border-bottom-color: var(--border-soft) !important; }
-.positions-table .mono, .pnl-cell, .col-mid {
-  font-family: inherit !important;
-  font-variant-numeric: tabular-nums;
-}
 .pnl-positive { color: var(--pos) !important; }
 .pnl-negative { color: var(--danger) !important; }
 .casa-logo {
@@ -435,28 +417,7 @@ button.visao-linha:focus-visible { outline: 2px solid var(--accent); outline-off
   object-fit: cover;
   vertical-align: middle;
 }
-.positions-table .col-casa { text-align: center; }
-.positions-table tr.grupo-casa td {
-  padding: 10px 14px !important;
-  background: var(--sidebar-bg) !important;
-  border-bottom: 1px solid var(--border) !important;
-}
-.positions-table tr.grupo-casa:hover td { background: var(--sidebar-bg) !important; }
-.grupo-casa-linha { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 0.82rem; }
-.grupo-casa-meta { color: var(--muted); }
-.grupo-casa-tot { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
-.grupo-casa-tot b { color: var(--text); font-weight: 650; }
-.grupo-casa-tot b.pnl-positive { color: var(--pos); }
-.grupo-casa-tot b.pnl-negative { color: var(--danger); }
 
-/* Barra de ferramentas */
-.toolbar {
-  border: 1px solid var(--border) !important;
-  border-radius: 12px !important;
-  background: var(--card) !important;
-}
-.search-input, .toolbar select { background-color: var(--bg) !important; border-color: var(--border) !important; }
-.search-input:focus { border-color: var(--accent) !important; }
 .pager button.active { background: var(--accent-soft) !important; color: var(--text) !important; border-color: color-mix(in srgb, var(--accent) 45%, var(--border)) !important; }
 
 /* ---------- Calendário em cartões ---------- */
@@ -737,9 +698,6 @@ body.view-estatisticas .stats-view.est { display: flex; flex-direction: column; 
 /* Mesmo padrão das Estatísticas: filtros em botões, números soltos na faixa;
    moldura só na tabela e no calendário. A barra vale para Lista e Calendário. */
 body:not([data-secao="historico"]) #historicoTopo { display: none !important; }
-/* Mais específica que a regra de Posições em dashboard.css (`#toolbarSection.posicoes-mode`). */
-html body[data-secao="historico"] div#toolbarSection.toolbar.toolbar { display: none !important; }
-body[data-betty-view="calendario"] #histFaixa { display: none; }
 .hist { gap: 18px; }
 .hist-busca {
   flex: 0 1 230px;
@@ -869,6 +827,38 @@ body[data-betty-view="calendario"] #histFaixa { display: none; }
   .hist-direita { margin-left: 0; }
 }
 
+/* ---------- Posições ---------- */
+/* Mesmo padrão do Histórico: filtros em botões, tabela agrupada pelo dia do
+   jogo (ou pela casa), com os totais de cada grupo na linha dele. */
+body:not([data-secao="posicoes"]) #posicoesTopo { display: none !important; }
+.pos-filtros .est-f[hidden] { display: none; }
+.posicoes-modo button { display: inline-flex; align-items: center; gap: 7px; }
+.pos-modo-n { color: var(--muted-2); font-size: 0.74rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.pos-modo-n:empty { display: none; }
+.posicoes-modo button.on .pos-modo-n { color: var(--muted); }
+.pos-vivo {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 22%, transparent);
+  animation: pos-vivo 1.6s ease-in-out infinite;
+}
+@keyframes pos-vivo { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .pos-vivo { animation: none; } }
+.pos-ao-vivo { display: inline-flex; align-items: center; gap: 7px; color: var(--text); font-weight: 600; }
+.pos-grupo-nome { display: inline-flex; align-items: center; gap: 8px; }
+.pos-grupo-nome .casa-logo { width: 18px; height: 18px; border-radius: 5px; }
+.pos-marca { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.pos-marca.ganhando { background: var(--pos); }
+.pos-marca.perdendo { background: var(--danger); }
+.pos-marca.zero { box-shadow: inset 0 0 0 1.5px var(--muted); }
+.pos-marca.semcotacao { background: var(--muted-2); }
+.pos-tabela td.h-jogo { width: 36%; }
+.pos-tabela td.h-aposta { width: 28%; }
+
 /* ---------- Conexões e Configurações ---------- */
 #connectionGrid .connection-card, #configView .stake-platform-card {
   border-radius: 12px !important;
@@ -923,8 +913,6 @@ body[data-betty-view="calendario"] #histFaixa { display: none; }
 .sync-panel .sync-house { border-color: var(--border-soft) !important; }
 .sync-panel .sync-house .err { color: var(--danger) !important; }
 
-.positions-table tr.linha-vazia td,
-.positions-table tr.linha-vazia:hover td { background: transparent !important; border-bottom: 0 !important; }
 .estado-vazio {
   display: flex;
   flex-direction: column;
@@ -960,19 +948,10 @@ body[data-betty-view="calendario"] #histFaixa { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .estado-vazio .giro { animation: none; } }
 
-/* ---------- Larguras: colunas e janelas menores ---------- */
-@media (min-width: 901px) {
-  .positions-table th.col-casa, .positions-table td.col-casa { width: 52px !important; padding-left: 4px !important; padding-right: 4px !important; }
-  .positions-table th.col-aposta, .positions-table td.col-aposta { width: 30% !important; }
-  .positions-table th.col-data, .positions-table td.col-data { width: 136px !important; }
-  .positions-table th.col-num, .positions-table td.col-num { width: 84px !important; }
-}
+/* ---------- Janelas menores ---------- */
 @media (min-width: 901px) and (max-width: 1280px) {
   :root { --sidebar-w: 200px; }
   .main { padding: 22px 20px 40px !important; }
-  .positions-table th.col-data, .positions-table td.col-data { width: 118px !important; font-size: 0.78rem; }
-  .positions-table th.col-mid, .positions-table td.col-mid { width: 50px !important; }
-  .positions-table th.col-stake, .positions-table td.col-stake { width: 70px !important; }
 }
 
 /* ---------- Aviso de download (exportação CSV) ---------- */

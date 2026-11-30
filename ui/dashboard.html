@@ -73,6 +73,10 @@ Atualizar agora
 <button type="button" data-modo-historico="lista" data-on-click="trocarModoHistorico('lista')">Lista</button>
 <button type="button" data-modo-historico="calendario" data-on-click="trocarModoHistorico('calendario')">Calendário</button>
 </div>
+<div class="seg posicoes-modo" role="group" aria-label="Visualização das posições">
+<button type="button" data-modo-posicoes="aberto" data-on-click="trocarModoPosicoes('aberto')" aria-pressed="true">Ativas<span class="pos-modo-n"></span></button>
+<button type="button" data-modo-posicoes="ao-vivo" data-on-click="trocarModoPosicoes('ao-vivo')" aria-pressed="false"><span class="pos-vivo" aria-hidden="true"></span>Ao vivo<span class="pos-modo-n"></span></button>
+</div>
 </div>
 <div class="topbar-right">
 <button type="button" class="btn-atualizacao" id="btnAtualizacao" hidden data-on-click="abrirAtualizacao()" aria-haspopup="dialog">
@@ -231,68 +235,54 @@ Atualizar agora
 </div>
 </div>
 </div>
-<section class="visao-faixa est-faixa" id="histFaixa" aria-label="Números do recorte"></section>
 <div class="date-popup" id="histDatePopup" role="dialog" aria-label="Selecionar período do histórico"></div>
 </div>
-<!-- Tabs + Search + filtros (só Posições) -->
-<div class="toolbar" id="toolbarSection" style="display:none;">
-<div class="tabs">
-<button class="tab active" data-tab="aberto" data-on-click="trocarAba('aberto')">Ativas</button>
-<button class="tab" data-tab="fechado" data-on-click="trocarAba('fechado')">Fechadas</button>
-<button class="tab tab-live" id="tabAoVivo" data-tab="ao-vivo" data-on-click="trocarAba('ao-vivo')">
-<span class="live-dot"></span> Ao vivo
-</button>
+<!-- Posições: filtros (Ativas e Ao vivo) -->
+<div class="visao hist pos" id="posicoesTopo">
+<div class="est-filtros hist-filtros pos-filtros" role="toolbar" aria-label="Filtros das posições">
+<input type="search" class="hist-busca" id="posBusca" placeholder="Buscar jogo, time, mercado…" aria-label="Buscar nas posições" data-on-input="buscarPos(this)">
+<div class="est-f" data-filtro="inicio">
+<button type="button" class="est-f-btn" id="posBtn-inicio" data-on-click="abrirFiltroPos('inicio', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="posPop-inicio"><span class="est-f-k">Início</span><span class="est-f-v" id="posValor-inicio">Todos</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop" id="posPop-inicio" role="dialog" aria-label="Início do jogo" hidden></div>
 </div>
-<input
-type="text"
-class="search-input"
-id="filtroTitulo"
-placeholder="Pesquisar mercado, time..."
-data-on-input="aplicarFiltrosDebounced()"
-/>
-<div class="date-filter-wrap">
-<button type="button" class="filter-group date-filter-button" id="filtroDataBox" data-on-click="toggleDatePopup(event)" aria-label="Filtrar por data" aria-haspopup="dialog" aria-expanded="false">
-<span class="filter-label">Data</span>
-<span class="date-value" id="dataValueLabel">Todas</span>
-</button>
-<div class="date-popup" id="datePopup" role="dialog" aria-label="Selecionar data"></div>
+<div class="est-f" data-filtro="casa">
+<button type="button" class="est-f-btn" id="posBtn-casa" data-on-click="abrirFiltroPos('casa', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="posPop-casa"><span class="est-f-k">Casas</span><span class="est-f-v" id="posValor-casa">Todas</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop" id="posPop-casa" role="dialog" aria-label="Casas" hidden></div>
 </div>
-<div class="casa-filter-wrap">
-<div class="filter-group native-filter-group" id="filtroCasaBox">
-<span class="filter-label">Casa</span>
-<select id="filtroCasaSelect" aria-label="Filtrar por casa" data-on-change="alterarFiltroCasa(this.value)">
-<option value="todas">Todas</option>
-<option value="polymarket">Polymarket</option>
-<option value="kalshi">Kalshi</option><option value="predict">Predict.fun</option><option value="sxbet">SX Bet</option><option value="cloudbet">Cloudbet</option><option value="betdex">BetDEX</option>
-</select>
+<div class="est-f" data-filtro="categoria">
+<button type="button" class="est-f-btn" id="posBtn-categoria" data-on-click="abrirFiltroPos('categoria', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="posPop-categoria"><span class="est-f-k">Categorias</span><span class="est-f-v" id="posValor-categoria">Todas</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop" id="posPop-categoria" role="dialog" aria-label="Categorias" hidden></div>
 </div>
+<div class="est-f" data-filtro="mercado">
+<button type="button" class="est-f-btn" id="posBtn-mercado" data-on-click="abrirFiltroPos('mercado', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="posPop-mercado"><span class="est-f-k">Mercados</span><span class="est-f-v" id="posValor-mercado">Todos</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop" id="posPop-mercado" role="dialog" aria-label="Tipos de mercado" hidden></div>
 </div>
-<div class="sport-filter-wrap">
-<div class="filter-group native-filter-group" id="filtroEsporteBox">
-<span class="filter-label">Esporte</span>
-<select id="filtroEsporteSelect" aria-label="Filtrar por esporte" data-on-change="alterarFiltroEsportePosicoes(this.value)">
-<option value="todos">Todos</option>
-</select>
+<div class="est-f" data-filtro="odds">
+<button type="button" class="est-f-btn" id="posBtn-odds" data-on-click="abrirFiltroPos('odds', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="posPop-odds"><span class="est-f-k">Odds</span><span class="est-f-v" id="posValor-odds">Todas</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop" id="posPop-odds" role="dialog" aria-label="Faixas de odds" hidden></div>
 </div>
+<div class="est-f" data-filtro="situacao">
+<button type="button" class="est-f-btn" id="posBtn-situacao" data-on-click="abrirFiltroPos('situacao', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="posPop-situacao"><span class="est-f-k">Situação</span><span class="est-f-v" id="posValor-situacao">Todas</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop" id="posPop-situacao" role="dialog" aria-label="Situação" hidden></div>
 </div>
-<select id="ordenar" data-on-change="aplicarFiltrosSemOrdem()" style="display:none;">
-<option value="inicio-asc" selected>Data</option>
-</select>
-<div class="csv-export-wrap">
-<button type="button" class="btn-download-csv" data-on-click="toggleExportPopup(event)" title="Exportar CSV" aria-label="Exportar CSV" aria-haspopup="dialog" aria-expanded="false" aria-controls="csvExportPopup">
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" stroke-linecap="round" stroke-linejoin="round"/></svg>
-</button>
-<div id="csvExportPopup" class="csv-export-popup" role="dialog" aria-label="Exportar posições" hidden>
-<label for="escopoCSV">Conteúdo do CSV</label>
-<select id="escopoCSV">
-<option value="all">Todo o histórico carregado</option>
-<option value="periods">Períodos configurados por casa</option>
-<option value="stats">Fechadas dos filtros de estatísticas</option>
-</select>
-<p>O histórico completo inclui apostas manuais e antigas.</p>
-<button type="button" class="csv-export-confirm" data-on-click="baixarCSVPosicoes()">Baixar CSV</button>
+<div class="est-f" data-filtro="lado" hidden>
+<button type="button" class="est-f-btn" id="posBtn-lado" data-on-click="abrirFiltroPos('lado', event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="posPop-lado"><span class="est-f-k">Lado</span><span class="est-f-v" id="posValor-lado">Todos</span><span class="est-f-seta" aria-hidden="true"></span></button>
+<div class="est-pop" id="posPop-lado" role="dialog" aria-label="Lado" hidden></div>
+</div>
+<button type="button" class="est-limpar" id="posLimpar" data-on-click="limparFiltrosPos()" hidden>Limpar filtros</button>
+<div class="hist-direita">
+<div class="seg est-unidade pos-agrupar" role="group" aria-label="Agrupar posições">
+<button type="button" class="on" data-agrupar="dia" data-on-click="definirAgrupamentoPos('dia')" title="Agrupar pelo dia do jogo" aria-pressed="true">Por dia</button>
+<button type="button" data-agrupar="casa" data-on-click="definirAgrupamentoPos('casa')" title="Agrupar pela casa" aria-pressed="false">Por casa</button>
+</div>
+<div class="hist-csv pos-csv">
+<button type="button" class="est-f-btn hist-csv-btn" id="posCsvBtn" data-on-click="toggleCsvPos(event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="posCsvPopup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Exportar CSV</span></button>
+<div class="est-pop a-direita hist-csv-pop" id="posCsvPopup" role="dialog" aria-label="Exportar CSV" hidden></div>
 </div>
 </div>
+</div>
+<!-- Ordem interna padrão das tabelas (compararLinhas) -->
+<select id="ordenar" hidden aria-hidden="true" tabindex="-1"><option value="inicio-asc" selected>Data</option></select>
 </div>
 <div class="table-wrap" id="tableSection" style="display:none;">
 <div id="content">
@@ -476,6 +466,7 @@ Dados via <a href="https://polymarket.com" target="_blank" rel="noopener">Polyma
 <script src="/acoes.js"></script>
 <script src="/dashboard.js"></script>
 <script src="/historico.js"></script>
+<script src="/posicoes.js"></script>
 <script src="/atualizacao.js"></script>
 </body>
 </html>

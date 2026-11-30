@@ -1,5 +1,7 @@
-// Histórico: filtros de várias opções, faixa com os números do recorte,
-// tabela agrupada por dia, ligação com o calendário e exportação CSV.
+// Histórico: filtros de várias opções, tabela agrupada por dia, ligação com
+// o calendário e exportação CSV. Os números gerais ficam na Visão geral e nas
+// Estatísticas; aqui o resumo do recorte só alimenta as contagens dos filtros
+// e do CSV.
 //
 // Mesmo padrão das Estatísticas (classes `.est-*` e `.visao-*`). Os filtros
 // valem para a lista (`/api/history/closed/query`), para o calendário
@@ -314,7 +316,6 @@ hist.unidade = unidade;
 profitCalendarState.unit = unidade === "stake" ? "stake" : "usd";
 salvarFiltrosHist();
 atualizarBotoesFiltroHist();
-renderFaixaHist();
 if (viewAtual === "calendario") { pintarProfitCalendar(); renderProfitCalendarDetail(); }
 else if (viewAtual === "posicoes" && abaAtual === "fechado") renderizarTabela(listaPaginaHist);
 }
@@ -526,7 +527,7 @@ if (campo === "start") definirPeriodoHist(ymd, hist.fim);
 else definirPeriodoHist(hist.inicio, ymd);
 }
 
-// ---- Números do recorte (faixa) ----
+// ---- Valores e resumo do recorte (contagens dos filtros e do CSV) ----
 function fmtHist(v, comSinal = false, unidade = hist.unidade) {
 const n = Number(v) || 0;
 if (unidade === "stake") {
@@ -556,7 +557,6 @@ const versao = versaoLeituraHistorico();
 const params = parametrosFiltroHist();
 params.set("summaryOnly", "1");
 params.set("includeFacets", "1");
-params.set("includePrevious", "1");
 const promise = fetch(urlLeituraHistorico("/api/history/closed/stats?" + params.toString()), { cache: "no-store" })
 .then(r => { if (!r.ok) throw new Error("histórico HTTP " + r.status); return r.json(); })
 .then(data => {
@@ -574,43 +574,11 @@ hist.resumoPendente = { chave, promise };
 return promise;
 }
 async function renderResumoHist() {
-if (secaoAtual !== "historico") return;
+if (secaoAtual !== "historico" || !dadosFinanceirosConfirmados()) return;
 const chave = chaveFiltrosHist();
-if (!dadosFinanceirosConfirmados()) { renderFaixaHist(null, tx("Sincronizando histórico...")); return; }
 const data = await carregarResumoHist();
-if (secaoAtual !== "historico" || chave !== chaveFiltrosHist()) return;
-renderFaixaHist(data ? hist.resumo : null, data ? "" : tx("Histórico indisponível"));
+if (secaoAtual !== "historico" || chave !== chaveFiltrosHist() || !data) return;
 atualizarBotoesFiltroHist();
-}
-function renderFaixaHist(resumo = hist.resumo, aviso = "") {
-const el = document.getElementById("histFaixa");
-if (!el) return;
-const t = resumo?.total;
-if (!t) {
-el.innerHTML = ["Lucro", "Apostas", "Taxa de acerto", "ROI", "Odd média", "Stake média"]
-.map((k, i) => `<div class="fx"><div class="k">${tx(k)}</div><div class="v2 mu">—</div>${i === 0 && aviso ? `<div class="sm mu">${escapeHtml(aviso)}</div>` : ""}</div>`).join("");
-return;
-}
-const total = Number(t.total) || 0;
-const wins = Number(t.wins) || 0, losses = Number(t.losses) || 0;
-const lucro = valorUnidadeHist(t, "lucro"), volume = valorUnidadeHist(t, "volume");
-const roi = Number(t.roi) || 0, oddMedia = Number(t.oddMedia) || 0;
-const equilibrio = oddMedia > 0 ? 100 / oddMedia : 0;
-const anterior = resumo.anterior;
-let comparacao = "";
-if (anterior && (hist.inicio || hist.fim)) {
-const diferenca = lucro - valorUnidadeHist(anterior, "lucro");
-comparacao = `<div class="sm mu">${tx("{variacao} vs. período anterior", { variacao: `<b class="${tomEstat(diferenca)}">${diferenca >= 0 ? "▲" : "▼"} ${fmtHist(diferenca, true)}</b>` })}</div>`;
-}
-const celulas = [
-[tx("Lucro"), `<span class="${tomEstat(lucro)}">${fmtHist(lucro, true)}</span>`, `<div class="sm mu">${tx("sobre {volume} apostados", { volume: fmtHist(volume) })}</div>${comparacao}`],
-[tx("Apostas"), total.toLocaleString(BettyI18n.locale), `<div class="sm mu">${tx("{g} ganhas · {p} perdidas · {d} devolvidas", { g: wins, p: losses, d: Math.max(0, total - wins - losses) })}</div>`],
-[tx("Taxa de acerto"), total ? (wins / total * 100).toFixed(1) + "%" : "—", equilibrio ? `<div class="sm mu">${tx("Empata com {pct}% na odd média", { pct: equilibrio.toFixed(1) })}</div>` : ""],
-["ROI", `<span class="${tomEstat(roi)}">${fmtPctEstat(roi)}</span>`, `<div class="sm mu">${tx("Lucro / volume em US$")}</div>`],
-[tx("Odd média"), oddMedia > 0 ? oddMedia.toFixed(2) : "—", ""],
-[tx("Stake média"), total ? fmtHist(volume / total) : "—", ""]
-];
-el.innerHTML = celulas.map(([k, v, sub]) => `<div class="fx"><div class="k">${k}</div><div class="v2">${v}</div>${sub}</div>`).join("");
 }
 
 // ---- Tabela ----
