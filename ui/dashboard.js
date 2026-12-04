@@ -5378,7 +5378,7 @@ if (botao) botao.classList.toggle("ativo", ativo);
 }
 const limpar = document.getElementById("estLimparFiltros");
 if (limpar) limpar.hidden = !filtrosEstatAtivos();
-document.querySelectorAll(".est-unidade button").forEach(b => {
+document.querySelectorAll("#statsView .est-unidade button").forEach(b => {
 const on = b.dataset.unidade === unidadeEstat;
 b.classList.toggle("on", on);
 b.setAttribute("aria-pressed", String(on));
@@ -5502,7 +5502,8 @@ document.removeEventListener("pointerdown", fecharFiltroEstatFora, true);
 document.removeEventListener("keydown", teclaFiltroEstat, true);
 }
 function fecharFiltroEstatFora(ev) {
-const caixa = document.querySelector(`.est-f[data-filtro="${filtroEstatAberto}"]`);
+// Histórico e Posições têm caixas .est-f com os mesmos nomes: procura só nas Estatísticas.
+const caixa = document.querySelector(`#statsView .est-f[data-filtro="${filtroEstatAberto}"]`);
 const calendario = document.getElementById("statsDatePopup");
 if (caixa?.contains(ev.target) || calendario?.contains(ev.target)) return;
 fecharFiltroEstat();
