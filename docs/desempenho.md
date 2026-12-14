@@ -203,7 +203,7 @@ Só compacta quando duas condições valem juntas:
    - O teste ignorado `api::tests::despejar_rotas_para_comparacao` roda uma lista de rotas sobre um banco e grava as respostas em JSONL.
    - Variáveis: `BETTY_COMPARAR_DB`, `BETTY_COMPARAR_URLS` (uma linha por rota: `/rota?x`, ou `POST /rota arquivo.json`), `BETTY_COMPARAR_SAIDA`, e opcionalmente `BETTY_COMPARAR_CONFIG`.
    - Rode antes e depois da mudança (ou nos dois bancos) e compare os corpos.
-   - Para as rotas de leitura, `rotas_leitura.py` monta a lista e os corpos dos POST a partir da cópia, e `comparar_rotas.py` compara os dois JSONL. Use uma cópia nova do banco em cada lado: algumas rotas gravam (estado salvo, métricas pendentes). Para ter o código antigo sem outra pasta (o Kaspersky só libera `src-tauri\target`), `git stash push -- src`, rode, e `git stash pop`.
+   - Para as rotas de leitura, `rotas_leitura.py` monta a lista e os corpos dos POST a partir da cópia, e `comparar_rotas.py` compara os dois JSONL. Use uma cópia nova do banco em cada lado: algumas rotas gravam (estado salvo, métricas pendentes). Para ter o código antigo: `git stash push -- src`, rode, e `git stash pop`. Um worktree também serve, porque o build dele vai para a mesma pasta liberada no Kaspersky (`C:\Users\kleber\.cargo\target`, ver `AGENTS.md`).
 3. **Compare o que a interface deriva dos dados, com o JS real.**
    - Os oráculos carregam `ui/*.js` num `node:vm`, com DOM falso (Proxy) e `localStorage` em memória, e chamam as funções reais: `indiceHistoricoFechado`, `tituloExibicao`, `classificarAposta`, `resolverDataInicio`, `getTsResultadoPnL`...
    - Troque valores entre o vm e o Node como texto JSON (`deepStrictEqual` falha entre realms).
@@ -217,7 +217,7 @@ Só compacta quando duas condições valem juntas:
    $env:BETTY_DATA_DIR = "<pasta com a cópia do banco>"
    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu-rasterization --remote-debugging-port=9333"
    $env:BETTY_LOG_API = "1"   # tempo de cada rota no stderr
-   .\target\debug\betty.exe
+   C:\Users\kleber\.cargo\target\debug\betty.exe
    ```
 
    - `BETTY_DATA_DIR` e as outras variáveis `BETTY_*` só valem em build de depuração.

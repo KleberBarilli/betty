@@ -62,6 +62,13 @@ node ferramentas/validacao/teste_versoes.mjs ui
 
 ## Cuidados no ambiente
 
+- **Builds só na pasta liberada no Kaspersky.** O `~/.cargo/config.toml` desta
+  máquina manda todo build do Cargo, de qualquer pasta, cópia ou worktree, para
+  `C:\Users\kleber\.cargo\target`, a única pasta que o Kaspersky libera. Não
+  use `--target-dir` nem `CARGO_TARGET_DIR` fora dela: o Kaspersky apaga o
+  `build_script_build.exe` e trava o build (os error 5/32), e às vezes só sai
+  reiniciando o PC. Precisa de um build separado? Use uma subpasta, como
+  `--target-dir C:\Users\kleber\.cargo\target\outro`.
 - **Não abra o app nem outras janelas sem combinar antes.** Quem usa a máquina
   pode estar no meio de outra coisa. Prefira testes sem interface.
 - Para abrir um build de teste sem mexer no app instalado, siga
@@ -122,12 +129,20 @@ o app instalado se atualiza.
 
 1. Atualize o número em `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` e
    `src-tauri/Cargo.lock`, num commit separado: `Versão X.Y.Z`.
-2. Rode `cargo test` e os dois testes do Node; depois, `cargo tauri build`.
-3. Envie a branch: `git push origin main`.
-4. Crie a release `vX.Y.Z`, título `Betty X.Y.Z`, marcada como `--latest`, com
-   o instalador de `src-tauri/target/release/bundle/nsis/`. O atualizador exige
-   um arquivo terminado em `_x64-setup.exe` com o SHA-256 (`digest`) do GitHub.
-5. Confira com `gh release view vX.Y.Z`.
+2. Rode `cargo test` e os dois testes do Node.
+3. Envie a branch e a tag: `git push origin main`, depois
+   `git tag vX.Y.Z` e `git push origin vX.Y.Z`.
+4. A tag dispara o workflow `Instalador` (`.github/workflows/instalador.yml`).
+   Ele roda os testes, gera o instalador no GitHub e cria a release
+   `Betty X.Y.Z` **em rascunho**, com o instalador anexado. Acompanhe com
+   `gh run watch`. Se falhar, conserte, apague a tag (local e remota) e envie
+   de novo. O instalador não é mais gerado nesta máquina: assim qualquer pessoa
+   confere que ele saiu do código público.
+5. Escreva as notas (ver abaixo) e publique:
+   `gh release edit vX.Y.Z --notes-file notas.md --draft=false --latest`.
+   Rascunho não aparece para o atualizador, que exige um arquivo terminado em
+   `_x64-setup.exe` com o SHA-256 (`digest`) do GitHub.
+6. Confira com `gh release view vX.Y.Z`.
 
 ## Notas de versão
 

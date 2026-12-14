@@ -30,6 +30,12 @@ Baixe o instalador em [Releases](https://github.com/KleberBarilli/betty/releases
 
 O instalador não tem assinatura digital, então o SmartScreen do Windows pode bloquear: escolha **Mais informações** e **Executar assim mesmo**.
 
+Pelo mesmo motivo, alguns antivírus podem acusar falso positivo: programa novo e sem assinatura ainda não tem reputação. Para conferir o arquivo:
+
+- As versões novas são geradas pelo [GitHub Actions](.github/workflows/instalador.yml) direto do código deste repositório, e não no computador de alguém. Cada execução mostra o SHA-256 do instalador.
+- Na página da release, o SHA-256 aparece ao lado do arquivo. Procure por ele no [VirusTotal](https://www.virustotal.com) para ver o resultado de dezenas de antivírus.
+- Se o antivírus bloquear ou apagar, restaure da quarentena e crie exceções para o instalador, para a pasta do app (`%LOCALAPPDATA%\Betty`) e para a pasta do atualizador (`%LOCALAPPDATA%\Temp\betty-atualizacao`).
+
 ## Suas contas
 
 - O acesso é somente leitura. O Betty nunca envia ordens.
@@ -67,6 +73,8 @@ cargo tauri build
 ```
 
 O instalador sai em `src-tauri/target/release/bundle/nsis/`.
+
+Se o antivírus apagar um `build_script_build.exe` ou o build falhar com `os error 5` ou `os error 32`, é falso positivo com os build scripts do Rust, executáveis gerados durante a compilação. Crie uma exceção para a pasta de build: `src-tauri\target`, ou a definida em `build.target-dir` no `~/.cargo/config.toml`.
 
 ## Desempenho
 

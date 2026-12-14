@@ -30,6 +30,12 @@ Download the installer from [Releases](https://github.com/KleberBarilli/betty/re
 
 The installer is not code-signed, so Windows SmartScreen may block it: choose **More info**, then **Run anyway**.
 
+For the same reason, some antivirus programs may flag it as a false positive: a new program without a signature has no reputation yet. To check the file:
+
+- New releases are built by [GitHub Actions](.github/workflows/instalador.yml) straight from the code in this repository, not on someone's computer. Each run shows the installer's SHA-256.
+- On the release page, the SHA-256 is listed next to the file. Search for it on [VirusTotal](https://www.virustotal.com) to see the results from dozens of antivirus engines.
+- If your antivirus blocks or deletes it, restore it from quarantine and add exceptions for the installer, for the app folder (`%LOCALAPPDATA%\Betty`) and for the updater folder (`%LOCALAPPDATA%\Temp\betty-atualizacao`).
+
 ## Your accounts
 
 - Access is read-only. Betty never places orders.
@@ -67,6 +73,8 @@ cargo tauri build
 ```
 
 The installer is written to `src-tauri/target/release/bundle/nsis/`.
+
+If your antivirus deletes a `build_script_build.exe` or the build fails with `os error 5` or `os error 32`, that is a false positive on Rust build scripts, which are executables generated during the build. Add an exception for the build folder: `src-tauri\target`, or the one set in `build.target-dir` in `~/.cargo/config.toml`.
 
 ## Performance
 
