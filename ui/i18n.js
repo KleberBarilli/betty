@@ -108,6 +108,7 @@
     [palavra('cestas de 3'), '3-pointers'],
     [palavra('Escanteios'), 'Corners'],
     [palavra('escanteios'), 'corners'],
+    [palavra('cartões'), 'cards'],
     [palavra('Rebotes'), 'Rebounds'],
     [palavra('rebotes'), 'rebounds'],
     [palavra('gols'), 'goals'],
@@ -164,7 +165,7 @@
     const s = String(rotulo);
     if (idioma === 'pt-BR') return s;
     // "Outros — Mercado não confirmado: …" carrega o título dentro do rótulo.
-    if (s.includes('Mercado não confirmado:')) return tTitulo(s.replace(/^Outros — /, t('Outros') + ' — '));
+    if (s.startsWith('Outros — ')) return t('Outros') + ' — ' + tTitulo(tMsg(s.slice('Outros — '.length)));
     const inteiro = tMsg(s);
     return inteiro !== s ? inteiro : s.split(' — ').map(tMsg).join(' — ');
   }

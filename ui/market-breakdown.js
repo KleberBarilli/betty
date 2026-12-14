@@ -22,6 +22,7 @@
     if (/\b(?:governor|governador)\s+(?:of|de|do|da)\s+(?:parana|sao paulo|rio de janeiro|minas gerais|rio grande do sul|santa catarina|bahia|pernambuco|ceara|maranhao|goias|mato grosso|espirito santo|amazonas|para|piaui|sergipe|alagoas|acre|roraima|rondonia|amapa|tocantins|rio grande do norte|paraiba|distrito federal)\b/.test(text))matches.add('Brasil');
     return matches.size===1?[...matches][0]:matches.size>1?'Múltiplos países':'País não identificado';
   }
+  const periodPattern = /\b(?:[12](?:st|nd) Half|(?:First|Second) Half|[12]H|[1-4]Q|[1-4](?:st|nd|rd|th) Quarter|[1-4][º°] quarto|\d+(?:st|nd|rd|th) Period|[1-3][º°] per[ií]odo|1st \d+ Innings|[12](?:st|nd) Innings|\d+(?:st|nd|rd|th|º) (Inning|inning|set|Map)|1st Set|Set \d+|Quarto não informado|Extra Innings|Overtime|Extra Time)\b/i;
   function describe(title, category = '') {
     const text = String(title || '').replace(/\s+/g, ' ').trim();
     if (text.includes('Mercado não confirmado:')) return `Outros — ${text.slice(text.indexOf('Mercado não confirmado:'))}`;
@@ -34,8 +35,9 @@
         return `Longo prazo — ${names[competition[0].toLowerCase()] || competition[0]}${year ? ' '+year : ''}`;
       }
     }
-    const detail = normalizeDetail(text.includes(' - ') ? text.slice(text.indexOf(' - ') + 3) : text, text, category);
-    const period = detail.match(/\b(?:[12](?:st|nd) Half|(?:First|Second) Half|[12]H|[1-4]Q|[1-4](?:st|nd|rd|th) Quarter|[1-4][º°] quarto|\d+(?:st|nd|rd|th) Period|[1-3][º°] per[ií]odo|1st \d+ Innings|[12](?:st|nd) Innings|\d+(?:st|nd|rd|th|º) (Inning|inning|set|Map)|1st Set|Set \d+|Extra Innings|Overtime|Extra Time)\b/i);
+    const original = text.includes(' - ') ? text.slice(text.indexOf(' - ') + 3) : text;
+    const detail = normalizeDetail(original, text, category);
+    const period = detail.match(periodPattern);
     const canonicalPeriods = {'1h':'1st Half','2h':'2nd Half','1st half':'1st Half','2nd half':'2nd Half','first half':'1st Half','second half':'2nd Half','extra innings':'Extra Innings','overtime':'Overtime','extra time':'Extra Time'};
     for (let n=1;n<=4;n++) {
       const name = `${n}${['','st','nd','rd','th'][n]} Quarter`;
@@ -53,6 +55,16 @@
     if(hockeyPeriod)canonicalPeriods[period[0].toLowerCase()]=`${hockeyPeriod[1]}${['','st','nd','rd'][Number(hockeyPeriod[1])]} Period`;
     const scope = period ? (canonicalPeriods[period[0].toLowerCase()] || period[0]) : 'Partida inteira';
     const negative = /\bNo\s*$/i.test(detail) ? ' — No' : '';
+    const selection = detail.replace(/\s+(?:Yes|No)$/i, '').replace(period?.[0] || /$^/, '').trim();
+    const teams = matchupTeams(text);
+    if (category === 'Futebol') {
+      if (/^Draw No Bet(?: Period)?\b/i.test(selection)) return `Empate anula — ${scope}${negative}`;
+      if (/^Double Chance\b/i.test(selection)) return `Dupla chance — ${scope}${negative}`;
+      if (/^(?:Corners? (?:Match Odds|1X2)|1X2 Corners?)\b/i.test(selection)) return `Escanteios 1X2 — ${scope}${negative}`;
+      if (/^.+ wins? by more than \d+(?:[.,]\d+)? goals?$/i.test(selection)) return `Handicap Negativo — Total — ${period ? scope : 'Partida Inteira'}${negative}`;
+    }
+    if (/^(?:Draw|Tie|Empate)$/i.test(selection)) return `Empate — ${scope}${negative}`;
+    if (teams.length === 2 && selection && teams.includes(selection.toLowerCase())) return `ML — ${scope}${negative}`;
     if (['Futebol','Basquete','Beisebol'].includes(category) && /\b(?:Chutes no alvo|Assistências|Strikeouts)\s+(?:O\/U|Over|Under)\s+\d/i.test(detail)) return 'Player props';
     // SX Bet: jogador para marcar touchdown ("Drew Sample - No").
     const namedYesNo = detail.match(/^([^-:]+?)\s+-\s+(?:Yes|No)$/i);
@@ -63,12 +75,10 @@
     if(category==='Golfe' && /^Torneio\s+.+?\s+ML(?:\s+No)?$/i.test(detail))return `ML — Torneio${negative}`;
     if (category === 'Basquete') {
       const prop=detail.match(/^(.+?)\s+(?:rebotes|rebounds?|assist[eê]ncias|assists?|steals?|blocks?|three.pointers?|3.pointers?|PRA)\s+(?:O\/U|Over|Under)\s+\d+(?:[.,]\d+)?(?:\s+(?:Yes|No))?$/i);
-      const teams=(text.includes(' - ')?text.slice(0,text.indexOf(' - ')):'').split(/\s+vs\.?\s+/i).map(t=>t.trim().toLowerCase());
       if (prop && !teams.includes(prop[1].trim().toLowerCase())) return 'Player props';
     }
     if (category === 'Basquete' && /:\s*(?:Over|Under|O\/U)\b/i.test(detail) && /\b(?:points?|pontos|rebounds?|rebotes|assists?|assist[eê]ncias|steals?|blocks?|three.pointers?|3.pointers?|PRA)\b/i.test(detail)) {
-      const named=detail.split(':')[0].trim().toLowerCase();
-      const teams=(text.includes(' - ')?text.slice(0,text.indexOf(' - ')):'').split(/\s+vs\.?\s+/i).map(t=>t.trim().toLowerCase());
+      const named=selection.split(':')[0].trim().toLowerCase();
       if (!teams.includes(named)) return 'Player props';
     }
     if (/\bML\s*(?:No)?$/i.test(detail) || /^ML\s+/i.test(detail)) return `ML — ${scope}${negative}`;
@@ -76,12 +86,13 @@
     if (/\bBoth Teams to Score\b/i.test(detail)) return `Ambas marcam — ${scope} — ${/\bNo\s*$/i.test(detail) ? 'No' : /\bYes\s*$/i.test(detail) ? 'Yes' : 'O/U não informado'}`;
     if (/\bEmpate\b/i.test(detail)) return `Empate — ${scope}${negative}`;
     if (category === 'Beisebol' && /^Extra Innings\s+(?:Yes|No)$/i.test(detail)) return `Extra Innings — ${/No$/i.test(detail) ? 'No' : 'Yes'}`;
-    const total = detail.match(/\b(Over|Under|O\/U)\s+(\d+(?:[.,]\d+)?)\s+(?:(?:[12]H|[1-4]Q)\s+)?(gols|goals?|pontos|points?|runs|escanteios|corners|games|sets|rebotes|rebounds|yards|rounds?|mapas|maps|wickets|strokes)\b/i);
+    const total = detail.match(/\b(Over|Under|O\/U)\s+(\d+(?:[.,]\d+)?)\s+(?:(?:[12]H|[1-4]Q)\s+)?(gols|goals?|pontos|points?|runs|escanteios|corners|cartões|cards|bookings|games|sets|rebotes|rebounds|yards|rounds?|mapas|maps|wickets|strokes)\b/i);
     if (total) {
       const prefix = detail.slice(0, total.index).replace(period?.[0] || /$^/, '').replace(/[:\s]+/g, ' ').trim();
       const target = prefix ? (/rebotes|rebounds|yards/i.test(total[3]) ? 'Jogador' : /gols|goals|escanteios|corners/i.test(total[3]) ? 'Um time' : 'Equipe/jogador') : 'Total';
-      const unit = {goal:'gols',goals:'gols',point:'pontos',points:'pontos',corners:'escanteios',rebounds:'rebotes'}[total[3].toLowerCase()] || total[3].toLowerCase();
+      const unit = {goal:'gols',goals:'gols',point:'pontos',points:'pontos',corners:'escanteios',cards:'cartões',bookings:'cartões',rebounds:'rebotes'}[total[3].toLowerCase()] || total[3].toLowerCase();
       const side = {over:'Over',under:'Under','o/u':'O/U'}[total[1].toLowerCase()];
+      if (unit === 'cartões') return `${side} cartões — ${prefix ? 'Um time' : 'Total'} — ${scope}${negative}`;
       if (['MMA & Boxe','Golfe','Automobilismo','Esports','Críquete','Rugby','Vôlei','Outros Esportes'].includes(category) && side !== 'O/U') {
         if (category === 'MMA & Boxe' && unit === 'gols') return `${side} ${total[2]} — Unidade não confirmada`;
         return `${side} ${unit} — ${target} — ${scope}${negative}`;
@@ -100,8 +111,6 @@
       if (['Futebol Americano','Basquete','Beisebol'].includes(category) && ['Over','Under'].includes(side) && unit === (category === 'Beisebol' ? 'runs' : 'pontos')) {
         // Only identify a team when the named participant matches the matchup.
         // Unknown/player prefixes must never be merged into team totals.
-        const matchup = text.includes(' - ') ? text.slice(0,text.indexOf(' - ')) : '';
-        const teams = matchup.split(/\s+vs\.?\s+/i).map(t => t.trim().toLowerCase());
         const teamTotal = teams.length === 2 && teams.includes(prefix.toLowerCase());
         if (target === 'Total' || teamTotal) return `${side} ${unit} — ${teamTotal ? 'Um time' : 'Total'} — ${scope}` + negative;
       }
@@ -112,7 +121,7 @@
       }
       return `${side} ${total[2].replace(',', '.')} ${unit} — ${target} — ${scope}${negative}`;
     }
-    if (/\b(?:Handicap|Spread)\b/i.test(detail) || /\s[+-]\d+(?:\.\d+)?\s*$/.test(detail)) {
+    if (/\b(?:Handicap|Spread)\b/i.test(detail) || /\s[+-]\d+(?:\.\d+)?(?:\s+(?:Yes|No))?\s*$/i.test(detail)) {
       const line = detail.match(/[+-]\d+(?:\.\d+)?/);
       const kind = /handicap de sets/i.test(detail) ? 'Handicap de sets' : /handicap de games/i.test(detail) ? 'Handicap de games' : /handicap de mapas/i.test(detail) ? 'Handicap de mapas' : 'Handicap';
       if (['MMA & Boxe','Golfe','Automobilismo','Esports','Críquete','Rugby','Vôlei','Outros Esportes'].includes(category) && line) return `${kind} ${line[0][0] === '-' ? 'Negativo' : 'Positivo'} — ${scope}${negative}`;
@@ -130,7 +139,13 @@
     if (/^.+?\s+wins?(?:\s+the)?(?:\s+(?:[12](?:st|nd) Half|[1-4](?:st|nd|rd|th) Quarter))?\s*(?:Yes|No)?$/i.test(detail)
       || (period && /^.+?\s+(?:[12](?:st|nd) Half|[1-4](?:st|nd|rd|th) Quarter|[1-4]º quarto)\s+(?:Yes|No)$/i.test(detail))) return `ML — ${scope}${negative}`;
     // Unsupported formats stay visible rather than being silently guessed as ML.
-    return `Outros — ${detail || 'Mercado não identificado'}`;
+    return `Outros — ${original || 'Mercado não identificado'}`;
+  }
+  function unknownReason(label) {
+    if (!label.startsWith('Outros — ')) return '';
+    if (label.includes('Mercado não confirmado:')) return 'Contrato não confirmado';
+    if (label === 'Outros — Mercado não identificado') return 'Seleção ausente';
+    return 'Formato de seleção não reconhecido';
   }
   // Participantes do confronto, aceitando "A vs B" e o "A v B" da BetDEX.
   const matchupTeams = text => (text.includes(' - ') ? text.slice(0, text.indexOf(' - ')) : '').split(/\s+v(?:s\.?)?\s+/i).map(t => t.trim().toLowerCase());
@@ -141,15 +156,25 @@
   // - totais sem unidade ("Over 151.5" da SX Bet) recebem a unidade do esporte;
   // - "Will A vs. B end in a draw? — Não" (Predict.fun) vira empate.
   function normalizeDetail(detail, text, category) {
-    const lay = detail.match(/^Lay\s+(.+)$/i);
+    const lay = detail.match(/^(?:Lay|NO)\s+(.+)$/i);
     let d = lay ? lay[1] : detail;
     let against = Boolean(lay);
     const not = d.match(/^Not\s+(.+)$/i);
-    if (not && matchupTeams(text).includes(not[1].trim().toLowerCase())) { d = not[1]; against = true; }
+    if (not && (/^(?:tie|draw)$/i.test(not[1]) || matchupTeams(text).includes(not[1].trim().toLowerCase()))) { d = not[1]; against = true; }
     if (/\bend in a draw\?/i.test(d)) return `Empate${against || /(?:—\s*N[ãa]o|\bNo)\s*$/i.test(d) ? ' No' : ''}`;
+    d = d.replace(/^Half[ -]Time (?:Result:\s*)?/i, '1st Half ')
+      .replace(/^Total (?:Bookings|Cards):\s*((?:Over|Under) [\d.,]+)$/i, '$1 cartões')
+      .replace(/^Total Corners:\s*((?:Over|Under) [\d.,]+)$/i, '$1 escanteios')
+      .replace(/^Quarter Totals:\s*/i, 'Quarto não informado ')
+      .replace(/^((?:Over|Under) [\d.,]+) \(([^()]+)\)$/i, '$2 $1')
+      .replace(/^((?:1st|2nd) Half|[1-4](?:st|nd|rd|th) Quarter) Total(?:s| Goals Over\/Under)?:\s*/i, '$1 ');
     d = d.replace(/^Total(?:\s+(?:Goals|Points|Runs))?(?:\s+Over\/Under)?(?:\s+Period(?:\s+((?:First|Second)\s+Half|[12]h))?)?\s*:\s*((?:Over|Under)\b.*)$/i, (_, half, rest) => (half ? half + ' ' : '') + rest);
     const unit = implicitTotalUnit[category];
-    if (unit && /^(?:(?:(?:First|Second)\s+Half|[12]H)\s+)?(?:Over|Under)\s+\d+(?:[.,]\d+)?$/i.test(d)) d += ' ' + unit;
+    const bare = d.match(/^(.*?)(\b(?:Over|Under) \d+(?:[.,]\d+)?)( No)?$/i);
+    if (unit && bare) {
+      const prefix = bare[1].replace(periodPattern, '').replace(/[:\s]+$/,'').trim();
+      if (!prefix || matchupTeams(text).includes(prefix.toLowerCase())) d = bare[1] + bare[2] + ' ' + unit + (bare[3] || '');
+    }
     if (!against) return d;
     return matchupTeams(text).includes(d.trim().toLowerCase()) ? `${d} ML No` : `${d} No`;
   }
@@ -158,7 +183,11 @@
   function marketType(label) {
     const text = String(label || '');
     if (/^(?:ML|Advances)\b/.test(text)) return 'ML';
-    if (/escanteios/.test(text)) return 'Escanteios';
+    if (/^Outros — /.test(text)) return 'Outros';
+    if (/escanteios/i.test(text)) return 'Escanteios';
+    if (/cartões/.test(text)) return 'Cartões';
+    if (/^Dupla chance\b/.test(text)) return 'Dupla chance';
+    if (/^Empate anula\b/.test(text)) return 'Empate anula';
     if (/^Over\b/.test(text)) return 'Over';
     if (/^Under\b/.test(text)) return 'Under';
     if (/^Handicap\b/.test(text)) return 'Handicap';
@@ -169,7 +198,7 @@
     if (/^Longo prazo\b/.test(text)) return 'Longo prazo';
     return 'Outros';
   }
-  const MARKET_TYPES = Object.freeze(['ML', 'Over', 'Under', 'Handicap', 'Escanteios', 'Empate', 'Ambas marcam', 'Player props', 'Race', 'Longo prazo', 'Outros']);
+  const MARKET_TYPES = Object.freeze(['ML', 'Over', 'Under', 'Handicap', 'Escanteios', 'Cartões', 'Dupla chance', 'Empate anula', 'Empate', 'Ambas marcam', 'Player props', 'Race', 'Longo prazo', 'Outros']);
   function footballOrder(label) {
     const text = String(label || '');
     const corners = /escanteios/i.test(text);
@@ -208,6 +237,7 @@
       profitFactor:loss ? sums.ganhoBruto / loss : sums.ganhoBruto > 0 ? null : 0};
   }
   function expandableGroup(category, label) {
+    if (/^(?:Empate anula|Dupla chance) — /.test(label) || /cartões/.test(label)) return '';
     if (/^Race(?:\s+(?:qualquer equipe|nenhuma equipe|to\s+\d+\s+pontos))?\s+—/i.test(label)) return 'race';
     if(category === 'Futebol' && /^Ambas marcam\b/.test(label))return 'btts';
     if(category === 'Futebol' && /^Longo prazo — /i.test(label))return 'longterm';
@@ -241,11 +271,12 @@
     }
     if (category !== 'Futebol') return '';
     if (/^ML\b/.test(label)) return 'ml';
-    if (/escanteios/.test(label)) return 'corners';
+    if (/^Outros — /.test(label)) return '';
+    if (/escanteios/i.test(label)) return 'corners';
     if (/^Over\b.*\bgols\b/.test(label)) return 'over';
     if (/^Under\b.*\bgols\b/.test(label)) return 'under';
     if (/^Handicap\b/.test(label)) return 'handicap';
     return '';
   }
-  root.BettyMarketBreakdown = Object.freeze({ describe, key, marketType, MARKET_TYPES, compareFootball, aggregateMetrics, expandableGroup, politicalCountry });
+  root.BettyMarketBreakdown = Object.freeze({ describe, key, marketType, unknownReason, MARKET_TYPES, compareFootball, aggregateMetrics, expandableGroup, politicalCountry });
 })(globalThis);

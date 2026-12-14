@@ -1,5 +1,5 @@
 //! Agrupamento de mercados para as estatísticas, igual a
-//! `public/market-breakdown.js` (`describe` e `key`). Só apresentação: nunca
+//! `ui/market-breakdown.js` (`describe` e `key`). Só apresentação: nunca
 //! altera valores financeiros.
 //!
 //! As regex foram escritas na sintaxe do JS original. `js()` converte as
@@ -23,7 +23,7 @@ regex!(ESPACOS, r"\s+");
 regex!(LONGO_PRAZO_VERBO, r"(?i)\b(?:win|reach|qualify|advance)\b");
 regex!(COMPETICAO, r"(?i)\b(?:FIFA World Cup|World Cup|Champions League|Europa League|Conference League|Libertadores|Sudamericana|Premier League|La Liga|Serie A|Bundesliga|Ligue 1|Copa do Mundo)\b");
 regex!(ANO, r"\b(?:19|20)\d{2}(?:\s*[-/]\s*(?:\d{2}|\d{4}))?\b");
-regex!(PERIODO, r"(?i)\b(?:[12](?:st|nd) Half|(?:First|Second) Half|[12]H|[1-4]Q|[1-4](?:st|nd|rd|th) Quarter|[1-4][º°] quarto|\d+(?:st|nd|rd|th) Period|[1-3][º°] per[ií]odo|1st \d+ Innings|[12](?:st|nd) Innings|\d+(?:st|nd|rd|th|º) (Inning|inning|set|Map)|1st Set|Set \d+|Extra Innings|Overtime|Extra Time)\b");
+regex!(PERIODO, r"(?i)\b(?:[12](?:st|nd) Half|(?:First|Second) Half|[12]H|[1-4]Q|[1-4](?:st|nd|rd|th) Quarter|[1-4][º°] quarto|\d+(?:st|nd|rd|th) Period|[1-3][º°] per[ií]odo|1st \d+ Innings|[12](?:st|nd) Innings|\d+(?:st|nd|rd|th|º) (Inning|inning|set|Map)|1st Set|Set \d+|Quarto não informado|Extra Innings|Overtime|Extra Time)\b");
 regex!(INNING_NUM, r"(?i)^(\d+)(?:st|nd|rd|th|º|°)\s+inning$");
 regex!(PRIMEIRAS_INNINGS, r"(?i)^1st \d+ innings$");
 regex!(INNINGS_PALAVRA, r"(?i)innings");
@@ -47,12 +47,12 @@ regex!(AMBAS_MARCAM, r"(?i)\bBoth Teams to Score\b");
 regex!(EMPATE, r"(?i)\bEmpate\b");
 regex!(EXTRA_INNINGS, r"(?i)^Extra Innings\s+(?:Yes|No)$");
 regex!(NO_FIM, r"(?i)No$");
-regex!(TOTAL, r"(?i)\b(Over|Under|O/U)\s+(\d+(?:[.,]\d+)?)\s+(?:(?:[12]H|[1-4]Q)\s+)?(gols|goals?|pontos|points?|runs|escanteios|corners|games|sets|rebotes|rebounds|yards|rounds?|mapas|maps|wickets|strokes)\b");
+regex!(TOTAL, r"(?i)\b(Over|Under|O/U)\s+(\d+(?:[.,]\d+)?)\s+(?:(?:[12]H|[1-4]Q)\s+)?(gols|goals?|pontos|points?|runs|escanteios|corners|cartões|cards|bookings|games|sets|rebotes|rebounds|yards|rounds?|mapas|maps|wickets|strokes)\b");
 regex!(DOIS_PONTOS_OU_ESPACO, r"[:\s]+");
 regex!(ALVO_JOGADOR, r"(?i)rebotes|rebounds|yards");
 regex!(ALVO_TIME, r"(?i)gols|goals|escanteios|corners");
 regex!(HANDICAP, r"(?i)\b(?:Handicap|Spread)\b");
-regex!(LINHA_FINAL, r"\s[+-]\d+(?:\.\d+)?\s*$");
+regex!(LINHA_FINAL, r"(?i)\s[+-]\d+(?:\.\d+)?(?:\s+(?:Yes|No))?\s*$");
 regex!(LINHA, r"[+-]\d+(?:\.\d+)?");
 regex!(HANDICAP_SETS, r"(?i)handicap de sets");
 regex!(HANDICAP_GAMES, r"(?i)handicap de games");
@@ -66,12 +66,25 @@ regex!(VENCE, r"(?i)^.+?\s+wins?(?:\s+the)?(?:\s+(?:[12](?:st|nd) Half|[1-4](?:s
 regex!(VENCE_PERIODO, r"(?i)^.+?\s+(?:[12](?:st|nd) Half|[1-4](?:st|nd|rd|th) Quarter|[1-4]º quarto)\s+(?:Yes|No)$");
 regex!(JOGADOR_SIM_NAO, r"(?i)^([^-:]+?)\s+-\s+(?:Yes|No)$");
 regex!(VS_OU_V, r"(?i)\s+v(?:s\.?)?\s+");
-regex!(LAY, r"(?i)^Lay\s+(.+)$");
+regex!(LAY, r"(?i)^(?:Lay|NO)\s+(.+)$");
 regex!(NOT, r"(?i)^Not\s+(.+)$");
 regex!(TERMINA_EMPATADO, r"(?i)\bend in a draw\?");
 regex!(RESPOSTA_NAO, r"(?i)(?:—\s*N[ãa]o|\bNo)\s*$");
 regex!(TOTAL_COM_NOME, r"(?i)^Total(?:\s+(?:Goals|Points|Runs))?(?:\s+Over/Under)?(?:\s+Period(?:\s+((?:First|Second)\s+Half|[12]h))?)?\s*:\s*((?:Over|Under)\b.*)$");
-regex!(TOTAL_SEM_UNIDADE, r"(?i)^(?:(?:(?:First|Second)\s+Half|[12]H)\s+)?(?:Over|Under)\s+\d+(?:[.,]\d+)?$");
+regex!(TOTAL_SEM_UNIDADE, r"(?i)^(.*?)(\b(?:Over|Under) \d+(?:[.,]\d+)?)( No)?$");
+regex!(FIM_PREFIXO, r"[:\s]+$");
+regex!(RESPOSTA_FINAL, r"(?i)\s+(?:Yes|No)$");
+regex!(INTERVALO, r"(?i)^Half[ -]Time (?:Result:\s*)?");
+regex!(CARTOES, r"(?i)^Total (?:Bookings|Cards):\s*((?:Over|Under) [\d.,]+)$");
+regex!(ESCANTEIOS, r"(?i)^Total Corners:\s*((?:Over|Under) [\d.,]+)$");
+regex!(TOTAL_QUARTO, r"(?i)^Quarter Totals:\s*");
+regex!(PERIODO_FINAL, r"(?i)^((?:Over|Under) [\d.,]+) \(([^()]+)\)$");
+regex!(TOTAL_PERIODO, r"(?i)^((?:1st|2nd) Half|[1-4](?:st|nd|rd|th) Quarter) Total(?:s| Goals Over/Under)?:\s*");
+regex!(EMPATE_ANULA, r"(?i)^Draw No Bet(?: Period)?\b");
+regex!(DUPLA_CHANCE, r"(?i)^Double Chance\b");
+regex!(ESCANTEIOS_1X2, r"(?i)^(?:Corners? (?:Match Odds|1X2)|1X2 Corners?)\b");
+regex!(MARGEM_GOLS, r"(?i)^.+ wins? by more than \d+(?:[.,]\d+)? goals?$");
+regex!(RESULTADO_EMPATE, r"(?i)^(?:Draw|Tie|Empate)$");
 regex!(GOVERNADOR_BR, r"\b(?:governor|governador)\s+(?:of|de|do|da)\s+(?:parana|sao paulo|rio de janeiro|minas gerais|rio grande do sul|santa catarina|bahia|pernambuco|ceara|maranhao|goias|mato grosso|espirito santo|amazonas|para|piaui|sergipe|alagoas|acre|roraima|rondonia|amapa|tocantins|rio grande do norte|paraiba|distrito federal)\b");
 
 const PAISES: &[(&str, &str)] = &[
@@ -203,10 +216,6 @@ fn confronto(texto: &str) -> &str {
     texto.find(" - ").map_or("", |i| &texto[..i])
 }
 
-fn participantes(texto: &str) -> Vec<String> {
-    VS.split(confronto(texto)).map(|t| t.trim().to_lowercase()).collect()
-}
-
 /// `matchupTeams()`: participantes aceitando "A vs B" e o "A v B" da BetDEX.
 fn times_do_confronto(texto: &str) -> Vec<String> {
     VS_OU_V.split(confronto(texto)).map(|t| t.trim().to_lowercase()).collect()
@@ -222,13 +231,21 @@ fn normalizar_detalhe(detalhe: &str, texto: &str, categoria: &str) -> String {
     let mut contra = lay.is_some();
     let mut d = lay.unwrap_or_else(|| detalhe.to_string());
     if let Some(alvo) = NOT.captures(&d).map(|c| c[1].to_string()) {
-        if times_do_confronto(texto).contains(&alvo.trim().to_lowercase()) {
+        if matches!(alvo.to_lowercase().as_str(), "tie" | "draw") || times_do_confronto(texto).contains(&alvo.trim().to_lowercase()) {
             d = alvo;
             contra = true;
         }
     }
     if TERMINA_EMPATADO.is_match(&d) {
         return format!("Empate{}", if contra || RESPOSTA_NAO.is_match(&d) { " No" } else { "" });
+    }
+    for (padrao, troca) in [
+        (&*INTERVALO, "1st Half "), (&*CARTOES, "$1 cartões"), (&*ESCANTEIOS, "$1 escanteios"),
+        (&*TOTAL_QUARTO, "Quarto não informado "), (&*PERIODO_FINAL, "$2 $1"), (&*TOTAL_PERIODO, "$1 "),
+    ] {
+        if let std::borrow::Cow::Owned(novo) = padrao.replace(&d, troca) {
+            d = novo;
+        }
     }
     if let Some(c) = TOTAL_COM_NOME.captures(&d) {
         let metade = c.get(1).map_or(String::new(), |m| format!("{} ", m.as_str()));
@@ -241,8 +258,12 @@ fn normalizar_detalhe(detalhe: &str, texto: &str, categoria: &str) -> String {
         _ => None,
     };
     if let Some(u) = unidade {
-        if TOTAL_SEM_UNIDADE.is_match(&d) {
-            d = format!("{d} {u}");
+        if let Some(c) = TOTAL_SEM_UNIDADE.captures(&d) {
+            let prefixo = PERIODO.replace(&c[1], "");
+            let prefixo = FIM_PREFIXO.replace(&prefixo, "").trim().to_lowercase();
+            if prefixo.is_empty() || times_do_confronto(texto).contains(&prefixo) {
+                d = format!("{}{} {u}{}", &c[1], &c[2], c.get(3).map_or("", |m| m.as_str()));
+            }
         }
     }
     if !contra {
@@ -260,8 +281,16 @@ pub fn tipo_mercado(rotulo: &str) -> &'static str {
     };
     if comeca(&["ML", "Advances"]) {
         "ML"
-    } else if rotulo.contains("escanteios") {
+    } else if rotulo.starts_with("Outros — ") {
+        "Outros"
+    } else if rotulo.contains("escanteios") || rotulo.starts_with("Escanteios") {
         "Escanteios"
+    } else if rotulo.contains("cartões") {
+        "Cartões"
+    } else if comeca(&["Dupla chance"]) {
+        "Dupla chance"
+    } else if comeca(&["Empate anula"]) {
+        "Empate anula"
     } else if comeca(&["Over"]) {
         "Over"
     } else if comeca(&["Under"]) {
@@ -312,6 +341,27 @@ pub fn describe(titulo: &str, categoria: &str) -> String {
     let escopo = periodo.map_or_else(|| "Partida inteira".to_string(), periodo_canonico);
     let negativo = if NO_FINAL.is_match(detalhe) { " — No" } else { "" };
 
+    let selecao = RESPOSTA_FINAL.replace(detalhe, "");
+    let selecao = PERIODO.replace(&selecao, "");
+    let selecao = selecao.trim();
+    let times = times_do_confronto(&texto);
+    if categoria == "Futebol" {
+        for (padrao, nome) in [(&*EMPATE_ANULA, "Empate anula"), (&*DUPLA_CHANCE, "Dupla chance"), (&*ESCANTEIOS_1X2, "Escanteios 1X2")] {
+            if padrao.is_match(selecao) {
+                return format!("{nome} — {escopo}{negativo}");
+            }
+        }
+        if MARGEM_GOLS.is_match(selecao) {
+            let e = if periodo.is_some() { escopo.as_str() } else { "Partida Inteira" };
+            return format!("Handicap Negativo — Total — {e}{negativo}");
+        }
+    }
+    if RESULTADO_EMPATE.is_match(selecao) {
+        return format!("Empate — {escopo}{negativo}");
+    }
+    if times.len() == 2 && !selecao.is_empty() && times.contains(&selecao.to_lowercase()) {
+        return format!("ML — {escopo}{negativo}");
+    }
     if ["Futebol", "Basquete", "Beisebol"].contains(&categoria) && PROPS_JOGADOR.is_match(detalhe) {
         return "Player props".into();
     }
@@ -340,13 +390,13 @@ pub fn describe(titulo: &str, categoria: &str) -> String {
     }
     if categoria == "Basquete" {
         if let Some(prop) = PROP_BASQUETE.captures(detalhe) {
-            if !participantes(&texto).contains(&prop[1].trim().to_lowercase()) {
+            if !times.contains(&prop[1].trim().to_lowercase()) {
                 return "Player props".into();
             }
         }
         if DOIS_PONTOS_TOTAL.is_match(detalhe) && ESTATISTICA_BASQUETE.is_match(detalhe) {
-            let nomeado = detalhe.split(':').next().unwrap_or("").trim().to_lowercase();
-            if !participantes(&texto).contains(&nomeado) {
+            let nomeado = selecao.split(':').next().unwrap_or("").trim().to_lowercase();
+            if !times.contains(&nomeado) {
                 return "Player props".into();
             }
         }
@@ -419,7 +469,7 @@ pub fn describe(titulo: &str, categoria: &str) -> String {
         return format!("ML — {escopo}{negativo}");
     }
     // Formatos não reconhecidos continuam visíveis em vez de virar ML por palpite.
-    format!("Outros — {}", if detalhe.is_empty() { "Mercado não identificado" } else { detalhe })
+    format!("Outros — {}", if detalhe_bruto.is_empty() { "Mercado não identificado" } else { detalhe_bruto })
 }
 
 fn descrever_total(
@@ -453,6 +503,7 @@ fn descrever_total(
     let unidade = match minuscula.as_str() {
         "goal" | "goals" => "gols".to_string(),
         "point" | "points" => "pontos".to_string(),
+        "cards" | "bookings" => "cartões".to_string(),
         "corners" => "escanteios".to_string(),
         "rebounds" => "rebotes".to_string(),
         _ => minuscula.clone(),
@@ -465,6 +516,10 @@ fn descrever_total(
     let sobre_ou_sob = lado == "Over" || lado == "Under";
     let prefixo_min = prefixo.to_lowercase();
 
+    if unidade == "cartões" {
+        let quem = if prefixo.is_empty() { "Total" } else { "Um time" };
+        return format!("{lado} cartões — {quem} — {escopo}{negativo}");
+    }
     if CATEGORIAS_SEM_LINHA.contains(&categoria) && lado != "O/U" {
         if categoria == "MMA & Boxe" && unidade == "gols" {
             return format!("{lado} {} — Unidade não confirmada", &total[2]);
@@ -491,7 +546,7 @@ fn descrever_total(
     let unidade_time = if categoria == "Beisebol" { "runs" } else { "pontos" };
     if ["Futebol Americano", "Basquete", "Beisebol"].contains(&categoria) && sobre_ou_sob && unidade == unidade_time {
         // Só identifica um time quando o participante nomeado está no confronto.
-        let times = participantes(texto);
+        let times = times_do_confronto(texto);
         let total_do_time = times.len() == 2 && times.contains(&prefixo_min);
         if alvo == "Total" || total_do_time {
             let quem = if total_do_time { "Um time" } else { "Total" };
