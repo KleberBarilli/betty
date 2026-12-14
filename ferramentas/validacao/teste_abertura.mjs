@@ -33,7 +33,7 @@ function cenario({ salvo, falhaSync }) {
   const estado = { indexados: salvo ? 3 : 0 };
   const elementos = new Map(['seloDadosSalvos', 'seloDadosSalvosTexto', 'syncProgress'].map(id => [id, elemento()]));
   elementos.get('seloDadosSalvos').hidden = true; // como no HTML
-  const armazenamento = new Map();
+  const armazenamento = new Map([['betty:idioma', 'pt-BR']]); // Tests run in pt-BR, the source text; the app defaults to English.
   if (salvo) {
     armazenamento.set('betty_pos_cache_v3', JSON.stringify({ t: Date.UTC(2026, 10, 27, 15, 20), abertos: [{ _platform: 'polymarket', conditionId: '0x1', asset: '1', outcome: 'Yes', title: 'A vs B', size: 2, initialValue: 1, currentValue: 1.5 }], fechados: [] }));
     armazenamento.set('betty:saldosSalvos:v1', JSON.stringify({ polymarket: { v: 9.9, t: Date.UTC(2026, 10, 27, 15, 20) } }));

@@ -25,7 +25,8 @@ function contexto({ banco, local = {}, falhaBanco = false }) {
     console: { log() {}, warn() {}, error() {}, info() {} }, URL, URLSearchParams, TextEncoder, TextDecoder, performance,
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, requestAnimationFrame: () => 0,
     localStorage: {
-      getItem: k => (armazenamento.has(k) ? armazenamento.get(k) : null), setItem: (k, v) => armazenamento.set(k, String(v)),
+      // Tests run in pt-BR, the source text (the app defaults to English); the language is not counted as stored data.
+      getItem: k => (armazenamento.has(k) ? armazenamento.get(k) : k === 'betty:idioma' ? 'pt-BR' : null), setItem: (k, v) => armazenamento.set(k, String(v)),
       removeItem: k => armazenamento.delete(k),
     },
     location: { origin: 'http://betty.localhost', href: '' }, document: stub(), navigator: stub(), matchMedia: stub(),

@@ -19,7 +19,8 @@
   const IDIOMAS = { 'pt-BR': 'Português (Brasil)', en: 'English' };
   const LOCALES = { 'pt-BR': 'pt-BR', en: 'en-US' };
 
-  let idioma = 'pt-BR';
+  // English by default; pt-BR only when the person picks it in Settings.
+  let idioma = 'en';
   try {
     const salvo = localStorage.getItem(CHAVE);
     if (salvo && IDIOMAS[salvo]) idioma = salvo;

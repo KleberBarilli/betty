@@ -26,7 +26,7 @@
 
 ## Install
 
-Download the installer from [Releases](https://github.com/KleberBarilli/betty/releases/latest) and run it. It installs without prompts and opens Betty when done. The interface comes in Brazilian Portuguese (default) and English: switch under **Configurações → Idioma**. Then add your accounts under **Connections** (**Conexões**).
+Download the installer from [Releases](https://github.com/KleberBarilli/betty/releases/latest) and run it. It installs without prompts and opens Betty when done. The interface comes in English (default) and Brazilian Portuguese: switch under **Settings → Language**. Then add your accounts under **Connections**.
 
 The installer is not code-signed, so Windows SmartScreen may block it: choose **More info**, then **Run anyway**.
 

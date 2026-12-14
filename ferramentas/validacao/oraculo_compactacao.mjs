@@ -29,7 +29,7 @@ function stub() {
 }
 
 function contexto() {
-  const armazenamento = new Map();
+  const armazenamento = new Map([['betty:idioma', 'pt-BR']]); // Tests run in pt-BR, the source text; the app defaults to English.
   const g = {
     console: { log() {}, warn() {}, error() {}, info() {}, debug() {} },
     URL, URLSearchParams, TextEncoder, TextDecoder, structuredClone, queueMicrotask, performance,

@@ -81,7 +81,9 @@ node ferramentas/validacao/teste_versoes.mjs ui
 ## Idioma da interface (obrigatório)
 
 O Betty tem interface em **português (pt-BR) e inglês (en)**, escolhida em
-Configurações. A pessoa vê tudo no idioma que escolheu: com inglês
+Configurações. **O padrão é inglês**: o pt-BR só vale quando a pessoa escolhe.
+Os testes do Node rodam em pt-BR, o texto-fonte, e escolhem o idioma ao
+montar o `localStorage` falso. A pessoa vê tudo no idioma que escolheu: com inglês
 selecionado, **nenhum texto em português pode aparecer**, nem em títulos de
 apostas, seleções, avisos ou mensagens de erro. A única exceção são as notas de
 versão, sempre em inglês (ver [Notas de versão](#notas-de-versão)).
