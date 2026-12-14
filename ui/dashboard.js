@@ -6405,7 +6405,8 @@ const [cat, label] = JSON.parse(raw.chave); return cat === category && BettyMark
 }))) : computeStatsGerais(dadosEstat().filter(d => classificarAposta(d) === category && BettyMarketBreakdown.expandableGroup(category, BettyMarketBreakdown.describe(tituloExibicao(d), category)) === group));
 summary = `<tr class="est-grupo-mercado"><td class="nome"><button type="button" class="est-expandir" data-category="${escapeHtml(category)}" data-group="${group}" aria-expanded="${expanded}" data-on-click="toggleMercadoMl(this)"><span class="ml-arrow" aria-hidden="true">${expanded ? '▾' : '▸'}</span>${escapeHtml(tx(groupLabels[group]))}</button></td>${celulasTabelaEstat(aggregate, escala)}</tr>`;
 }
-return summary + `<tr class="est-mercado${group ? ' est-sub' : ''}"${group ? ` data-market-detail="${group}"${group === 'ml' ? ' data-ml-detail' : ''}${expanded ? '' : ' hidden'}` : ''}><td class="nome">${escapeHtml(BettyI18n.tRotulo(r.market))}</td>${celulasTabelaEstat(r, escala)}</tr>`;
+const motivo = BettyMarketBreakdown.unknownReason(r.market);
+return summary + `<tr class="est-mercado${group ? ' est-sub' : ''}"${group ? ` data-market-detail="${group}"${group === 'ml' ? ' data-ml-detail' : ''}${expanded ? '' : ' hidden'}` : ''}><td class="nome">${escapeHtml(BettyI18n.tRotulo(r.market))}${motivo ? `<span class="est-tag">${escapeHtml(tx(motivo))}</span>` : ""}</td>${celulasTabelaEstat(r, escala)}</tr>`;
 }).join('');
 const recolhida = categoriasMercadoRecolhidas.has(category);
 return `<tbody class="est-categoria${recolhida ? ' recolhida' : ''}">
@@ -6414,9 +6415,9 @@ ${marketRows}</tbody>`;
 }).join('');
 if (!corpos) return `<div class="estado-vazio">${tx("Sem apostas fechadas para os filtros selecionados.")}</div>`;
 return `<section class="card est-tabela-card">
-<div class="est-tabela-cab"><h3>${tx("Desempenho por mercado")}</h3><p class="sm mu">${tx("Por categoria, mercado, período e linha. Total do jogo e equipe/jogador ficam separados.")}</p></div>
+<div class="est-tabela-cab"><h3>${tx("Desempenho por mercado")}</h3><p class="sm mu">${tx("Posições fechadas por data de realização (São Paulo). Uma posição pode reunir várias execuções e métodos.")}</p></div>
 <div class="est-tabela-rolagem"><table class="est-tabela est-tabela-mercado">
-<thead><tr><th class="nome">${tx("Mercado")}</th>${COLUNAS_TABELA_ESTAT.map(([, r]) => `<th class="num">${escapeHtml(tx(r))}</th>`).join("")}</tr></thead>
+<thead><tr><th class="nome">${tx("Mercado")}</th>${COLUNAS_TABELA_ESTAT.map(([k, r]) => `<th class="num">${escapeHtml(tx(k === "total" ? "Posições" : r))}</th>`).join("")}</tr></thead>
 ${corpos}</table></div></section>`;
 }
 // Segmentos com amostra mínima, proporcional ao tamanho do recorte.
