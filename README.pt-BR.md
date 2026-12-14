@@ -32,7 +32,7 @@ O instalador não tem assinatura digital, então o SmartScreen do Windows pode b
 
 Pelo mesmo motivo, alguns antivírus podem acusar falso positivo: programa novo e sem assinatura ainda não tem reputação. Para conferir o arquivo:
 
-- As versões novas são geradas pelo [GitHub Actions](.github/workflows/instalador.yml) direto do código deste repositório, e não no computador de alguém. Cada execução mostra o SHA-256 do instalador.
+- As versões novas são geradas pelo [GitHub Actions](.github/workflows/release.yml) direto do código deste repositório, e não no computador de alguém. Cada execução mostra o SHA-256 do instalador.
 - Na página da release, o SHA-256 aparece ao lado do arquivo. Procure por ele no [VirusTotal](https://www.virustotal.com) para ver o resultado de dezenas de antivírus.
 - Se o antivírus bloquear ou apagar, restaure da quarentena e crie exceções para o instalador, para a pasta do app (`%LOCALAPPDATA%\Betty`) e para a pasta do atualizador (`%LOCALAPPDATA%\Temp\betty-atualizacao`).
 

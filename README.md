@@ -32,7 +32,7 @@ The installer is not code-signed, so Windows SmartScreen may block it: choose **
 
 For the same reason, some antivirus programs may flag it as a false positive: a new program without a signature has no reputation yet. To check the file:
 
-- New releases are built by [GitHub Actions](.github/workflows/instalador.yml) straight from the code in this repository, not on someone's computer. Each run shows the installer's SHA-256.
+- New releases are built by [GitHub Actions](.github/workflows/release.yml) straight from the code in this repository, not on someone's computer. Each run shows the installer's SHA-256.
 - On the release page, the SHA-256 is listed next to the file. Search for it on [VirusTotal](https://www.virustotal.com) to see the results from dozens of antivirus engines.
 - If your antivirus blocks or deletes it, restore it from quarantine and add exceptions for the installer, for the app folder (`%LOCALAPPDATA%\Betty`) and for the updater folder (`%LOCALAPPDATA%\Temp\betty-atualizacao`).
 

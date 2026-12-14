@@ -1,12 +1,12 @@
-# Gera o instalador do Betty nos servidores do GitHub, a partir do código
-# público, para qualquer pessoa conferir que o arquivo da release saiu daqui.
+# Builds the Betty installer on GitHub's servers, from the public code, so
+# anyone can check that the release file came from this repository.
 #
-# - Tag vX.Y.Z enviada: roda os testes, gera o instalador e cria a release
-#   como rascunho, com o instalador anexado. Ela só aparece para o atualizador
-#   do app depois de publicada (rascunho não entra em /releases/latest).
-# - Rodado à mão (Actions → Instalador → Run workflow): só gera o instalador,
-#   como artefato do run, sem mexer em release.
-name: Instalador
+# - Tag vX.Y.Z pushed: runs the tests, builds the installer and creates the
+#   release as a draft with the installer attached. The app's updater only sees
+#   it once it is published (drafts are not returned by /releases/latest).
+# - Run by hand (Actions → Release → Run workflow): only builds the installer,
+#   as a run artifact, without touching any release.
+name: Release
 
 on:
   push:
@@ -17,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: instalador-${{ github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Confere a versão da tag
+      - name: Check tag version
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
@@ -36,7 +36,7 @@ jobs:
           cargo=$(grep -m1 '^version' src-tauri/Cargo.toml | cut -d'"' -f2)
           echo "tag $tag, tauri.conf.json $conf, Cargo.toml $cargo"
           if [ "$tag" != "$conf" ] || [ "$tag" != "$cargo" ]; then
-            echo "::error::A tag v$tag não bate com a versão do código."
+            echo "::error::Tag v$tag does not match the version in the code."
             exit 1
           fi
 
@@ -44,7 +44,7 @@ jobs:
         with:
           node-version: 22
 
-      - name: Rust
+      - name: Install Rust
         shell: bash
         run: rustup toolchain install stable --profile minimal && rustup default stable
 
@@ -52,53 +52,53 @@ jobs:
         with:
           workspaces: src-tauri
 
-      - name: Testes da interface
+      - name: UI tests
         run: |
           node ferramentas/validacao/teste_abertura.mjs ui
           node ferramentas/validacao/teste_versoes.mjs ui
 
-      - name: Testes do Rust
+      - name: Rust tests
         working-directory: src-tauri
         run: cargo test --locked
 
-      - name: Instalador
+      - name: Build installer
         working-directory: src-tauri
         run: npx --yes @tauri-apps/cli@2.12.6 build
 
       - name: SHA-256
-        id: arquivo
+        id: installer
         shell: bash
         run: |
-          arquivo=$(ls src-tauri/target/release/bundle/nsis/*_x64-setup.exe)
-          sha=$(sha256sum "$arquivo" | cut -d' ' -f1)
-          echo "caminho=$arquivo" >> "$GITHUB_OUTPUT"
-          echo "$sha  $(basename "$arquivo")" > "$arquivo.sha256"
+          file=$(ls src-tauri/target/release/bundle/nsis/*_x64-setup.exe)
+          sha=$(sha256sum "$file" | cut -d' ' -f1)
+          echo "path=$file" >> "$GITHUB_OUTPUT"
+          echo "$sha  $(basename "$file")" > "$file.sha256"
           {
-            echo "### $(basename "$arquivo")"
+            echo "### $(basename "$file")"
             echo
             echo "SHA-256: \`$sha\`"
             echo
-            echo "Conferir no VirusTotal: https://www.virustotal.com/gui/file/$sha"
+            echo "Check on VirusTotal: https://www.virustotal.com/gui/file/$sha"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: instalador
+          name: installer
           path: |
-            ${{ steps.arquivo.outputs.caminho }}
-            ${{ steps.arquivo.outputs.caminho }}.sha256
+            ${{ steps.installer.outputs.path }}
+            ${{ steps.installer.outputs.path }}.sha256
           if-no-files-found: error
 
-      - name: Release em rascunho
+      - name: Draft release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          arquivo="${{ steps.arquivo.outputs.caminho }}"
+          file="${{ steps.installer.outputs.path }}"
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$arquivo" --clobber
+            gh release upload "$GITHUB_REF_NAME" "$file" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" "$arquivo" --draft --verify-tag \
+            gh release create "$GITHUB_REF_NAME" "$file" --draft --verify-tag \
               --title "Betty ${GITHUB_REF_NAME#v}" --notes "## What's new"
           fi

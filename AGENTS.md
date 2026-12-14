@@ -132,7 +132,7 @@ o app instalado se atualiza.
 2. Rode `cargo test` e os dois testes do Node.
 3. Envie a branch e a tag: `git push origin main`, depois
    `git tag vX.Y.Z` e `git push origin vX.Y.Z`.
-4. A tag dispara o workflow `Instalador` (`.github/workflows/instalador.yml`).
+4. A tag dispara o workflow `Release` (`.github/workflows/release.yml`).
    Ele roda os testes, gera o instalador no GitHub e cria a release
    `Betty X.Y.Z` **em rascunho**, com o instalador anexado. Acompanhe com
    `gh run watch`. Se falhar, conserte, apague a tag (local e remota) e envie
