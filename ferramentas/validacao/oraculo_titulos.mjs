@@ -9,6 +9,7 @@
 //
 // Depois, no Rust: BETTY_ORACULO_TITULOS=<saída> cargo test --lib -- --ignored oraculo_titulos_exibicao
 // A saída tem dados reais da conta: apague no fim.
+import fs from 'node:fs';
 import { carregarUi, funcaoDoOraculo, apostasDoDespejo, gravarCasos, espacosDoJs } from './contexto_ui.mjs';
 
 const [ui, despejo, saida] = process.argv.slice(2);
@@ -151,6 +152,36 @@ apostas.forEach((a, i) => {
     juntar(`titulo-kalshi:${i}`, { ...semMeta, title: titulosKalshi[i % titulosKalshi.length](ta, tb), outcome: ['Yes', 'No', ''][i % 3], _kalshiTitleFormatVersion: i % 5 ? 3 : 4 });
   }
 });
+
+// Player props and NO bets: every shared case, with and without a matchup, with
+// lines, sides and series that do not match.
+const props = JSON.parse(fs.readFileSync(new URL('./player_props.json', import.meta.url), 'utf8'));
+for (const c of [...props.kalshi, ...props.kalshi_other, ...props.kalshi_spreads, ...props.kalshi_unconfirmed]) {
+  const market = { title: c.title, yes_sub_title: c.sub_title, no_sub_title: c.sub_title, floor_strike: c.floor_strike, strike_type: c.strike_type ?? 'greater' };
+  for (const outcome of ['Yes', 'No', 'no', '', '—', null]) {
+    for (const [name, title, matchup] of [['', 'Team A vs Team B - ' + c.sub_title, 'Team A vs Team B'], ['sem-confronto', c.sub_title, null], ['titulo-mercado', c.title, ''], ['confronto-ponto', 'Team A vs. Team B - ' + c.title, 'Team A vs. Team B']]) {
+      const row = { _platform: 'kalshi', slug: c.ticker, outcome, title, _kalshiTitleFormatVersion: 4 };
+      const id = `prop:${c.ticker}:${outcome}:${name}`;
+      juntar(id + ':sem-meta', row);
+      juntar(id + ':guardado', { ...row, _titleDisplay: title });
+      for (const [variant, m] of Object.entries({ certo: market, 'linha-texto': { ...market, floor_strike: String(c.floor_strike) }, 'outra-linha': { ...market, floor_strike: 99.5 }, 'sem-linha': { ...market, floor_strike: undefined }, 'outro-tipo': { ...market, strike_type: 'less' }, 'sem-pergunta': { ...market, title: null } })) {
+        juntar(`${id}:${variant}`, { ...row, _kalshiTitleMeta: { matchup, scope: matchup, market: m } });
+      }
+      if (c.scope) juntar(id + ':escopo', { ...row, _kalshiTitleMeta: { matchup, scope: c.scope, market } });
+      juntar(id + ':outra-serie', { ...row, slug: 'KXNBAPTS-X', _kalshiTitleMeta: { matchup, scope: matchup, market } });
+    }
+  }
+}
+for (const c of props.polymarket) {
+  for (const outcome of ['Yes', 'No', 'Over', 'Under', 'over', 'Team A', '']) {
+    for (const line of [c.line, null, String(c.line), 99.5, 3]) {
+      for (const texts of [['Team A vs. Team B - Player Props', 5], ['Player Props'], 'Team A vs. Team B', null]) {
+        juntar(`prop-poly:${c.type}:${outcome}:${line}`, { _platform: 'polymarket', title: c.question, slug: 'm', outcome, _sportMeta: { texts, markets: [{ slug: 'm', question: c.question, sportsMarketType: c.type, line }] } });
+      }
+      juntar(`prop-poly-linha-inteira:${c.type}:${outcome}:${line}`, { _platform: 'polymarket', title: 'A vs. B', slug: 'm', outcome, _sportMeta: { markets: [{ slug: 'm', question: c.question.replace(/\.5$/, ''), sportsMarketType: c.type, line }] } });
+    }
+  }
+}
 
 // Casos de borda: exceções, tipos estranhos, espaços e unidades UTF-16.
 const mercado = (extra = {}) => ({ slug: 'm', question: 'Lakers vs. Celtics: O/U 220.5', sportsMarketType: 'totals', ...extra });

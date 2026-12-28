@@ -452,6 +452,11 @@ static CT_TOTAL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(||
 regex_exata!(CT_WILL, r"(?i)^Will\s+(?:there be\s+)?");
 regex_exata!(CT_TIME_INVALIDO, r"(?i)\b(?:if|and|or|not|no|neither|either|both|any|each|all|at least|first|race|win|reach|than|exactly|margin|consecutive|combined|total)\b|\bvs\.?\b|[?:]");
 regex_exata!(CT_ROUNDS, r"^rounds?$");
+// "A wins by over 7.5 points" (or "A wins 2Q by over ...") is a margin, not a
+// total: No also covers A losing, so it never becomes Under.
+regex_exata!(CT_MARGIN, r"(?i)\bwins?\b.* by$");
+// The margin already names its period: "A wins the 2nd half by".
+regex_exata!(CT_MARGIN_WITH_PERIOD, r"(?i)\bwins?\s+\S.* by$");
 regex_exata!(CT_OVER, r"(?i)^over$");
 regex_exata!(CT_TRES_PONTOS, r"^three.pointers?$");
 
@@ -492,7 +497,7 @@ pub fn compact_kalshi_total(titulo: &str, lado: &str, escopo: &str) -> String {
     let linha = grupo(&total, 3).replacen(',', ".", 1);
     let unidade = grupo(&total, 5).to_lowercase();
     let linha_n = numero_js(&linha);
-    let inverso = sn == "no" && !(linha_n.is_finite() && linha_n.fract() == 0.0) && !CT_ROUNDS.is_match(&unidade);
+    let inverso = sn == "no" && !(linha_n.is_finite() && linha_n.fract() == 0.0) && !CT_ROUNDS.is_match(&unidade) && !CT_MARGIN.is_match(&time);
     let ou = if inverso {
         if CT_OVER.is_match(grupo(&total, 2)) { "Under".to_string() } else { "Over".to_string() }
     } else {
@@ -526,7 +531,192 @@ pub fn compact_kalshi_total(titulo: &str, lado: &str, escopo: &str) -> String {
     if rotulo.is_empty() {
         return String::new();
     }
-    junta_nao_vazios(&[&time, &p, &ou, &linha, rotulo, if sn == "no" && !inverso { "No" } else { "" }])
+    let p = if CT_MARGIN_WITH_PERIOD.is_match(&time) { "" } else { p.as_str() };
+    junta_nao_vazios(&[&time, p, &ou, &linha, rotulo, if sn == "no" && !inverso { "No" } else { "" }])
+}
+
+/// Kalshi player props: series (ticker prefix) -> (statistic in the title, label).
+/// Same table as `KALSHI_PROPS` in `ui/market-title-utils.js`.
+const KALSHI_PROPS: [(&str, &str, &str); 23] = [
+    ("KXNBAPTS", "points", "pontos marcados"),
+    ("KXNBAREB", "rebounds", "rebotes"),
+    ("KXNBAAST", "assists", "assistências"),
+    ("KXNBA3PT", "threes", "bolas de 3"),
+    ("KXNBASTL", "steals", "roubos"),
+    ("KXNBABLK", "blocks", "bloqueios"),
+    ("KXNBASTOCK", "combined steals and blocks", "roubos + bloqueios"),
+    ("KXNBAPRA", "combined points, rebounds, and assists", "pontos + rebotes + assistências"),
+    ("KXNHLGOAL", "goals", "gols marcados"),
+    ("KXNHLAST", "assists", "assistências"),
+    ("KXNHLPTS", "points", "pontos marcados"),
+    ("KXNHLSAVE", "saves", "defesas"),
+    ("KXNFLTD", "touchdowns", "touchdowns marcados"),
+    ("KXNFLPASSYDS", "passing yards", "jardas de passe"),
+    ("KXNFLRSHYDS", "rushing yards", "jardas de corrida"),
+    ("KXNFLRECYDS", "receiving yards", "jardas de recepção"),
+    ("KXNFLRRYDS", "rushing and receiving yards combined", "jardas de corrida + recepção"),
+    ("KXNFLREC", "receptions", "recepções"),
+    ("KXNFLPASSTDS", "passing touchdowns", "touchdowns de passe"),
+    ("KXNFLPASSCOMP", "passing completions", "passes completos"),
+    ("KXNFLPASSINT", "passing interceptions", "interceptações lançadas"),
+    ("KXNFLLONGREC", "longest reception", "jardas na recepção mais longa"),
+    ("KXNFLLONGRSH", "longest rush", "jardas na corrida mais longa"),
+];
+
+/// Polymarket player props: `sportsMarketType` -> (statistic in the question,
+/// label). Same table as `POLY_PROPS` in `ui/market-title-utils.js`.
+const POLY_PROPS: [(&str, &str, &str); 18] = [
+    ("passing_yards", "passing yards", "jardas de passe"),
+    ("passing_touchdowns", "passing touchdowns", "touchdowns de passe"),
+    ("rushing_yards", "rushing yards", "jardas de corrida"),
+    ("receiving_yards", "receiving yards", "jardas de recepção"),
+    ("receptions", "receptions", "recepções"),
+    ("longest_reception", "longest reception", "jardas na recepção mais longa"),
+    ("anytime_touchdowns", "anytime touchdown", "touchdowns marcados"),
+    ("two_plus_touchdowns", "touchdowns", "touchdowns marcados"),
+    ("points", "points", "pontos marcados"),
+    ("rebounds", "rebounds", "rebotes"),
+    ("assists", "assists", "assistências"),
+    ("threes", "3-pointers made", "bolas de 3"),
+    ("steals", "steals", "roubos"),
+    ("blocks", "blocks", "bloqueios"),
+    ("soccer_player_goals", "goals", "gols marcados"),
+    ("soccer_player_assists", "assists", "assistências"),
+    ("soccer_player_shots_on_target", "shots on target", "chutes no alvo"),
+    ("baseball_player_strikeouts", "strikeouts", "strikeouts"),
+];
+
+fn prop_label(table: &'static [(&str, &str, &str)], key: &str) -> Option<(&'static str, &'static str)> {
+    table.iter().find(|p| p.0 == key).map(|p| (p.1, p.2))
+}
+
+regex_exata!(PP_TEXT, r"^(.+?)\s+(?:Over|Under)\s+\d+(?:\.\d+)?\s+(?:pontos marcados|gols marcados|touchdowns marcados|touchdowns de passe|jardas de passe|jardas de corrida(?: \+ recepção)?|jardas de recepção|jardas na (?:recepção|corrida) mais longa|recepções|passes completos|interceptações lançadas|bolas de 3|pontos \+ rebotes \+ assistências|roubos \+ bloqueios|rebotes|assistências|roubos|bloqueios|defesas|chutes no alvo|strikeouts)$");
+regex_exata!(PP_QUESTION, r"(?i)^([^:]+):\s*(?:\d+\+\s+\S|longest (?:reception|rush) over\s+\d)");
+regex_exata!(PP_COUNT, r"^([^:]+):\s*(\d+)\+\s+(.+)$");
+regex_exata!(PP_LONGEST, r"(?i)^([^:]+):\s*(longest (?:reception|rush)) over (\d+(?:\.\d+)?) yards$");
+regex_exata!(PP_OVER_UNDER, r"(?i)^([^:]+):\s*(.+?)\s+O/U\s+(\d+(?:\.\d+)?)$");
+regex_exata!(PP_ANYTIME, r"(?i)^([^:]+):\s*(Anytime Touchdown)$");
+regex_exata!(PP_SX_YES_NO, r"^(.+?)\s+-\s+(Yes|No)$");
+regex_exata!(PP_SX_LINE, r"^(.+?)\s+(Over|Under)\s+(\d+(?:\.\d+)?)$");
+regex_exata!(PP_QUESTION_MARKS, r"\?+$");
+
+/// `playerPropName()`: the player of a prop already written by the functions
+/// below, or empty.
+pub fn player_prop_name(text: &str) -> String {
+    let t = clean(text);
+    PP_TEXT.captures(&t).or_else(|| PP_QUESTION.captures(&t)).map_or(String::new(), |c| clean(&c[1]))
+}
+
+/// `kalshiPlayerProp()`: "{player} {Over|Under} {line} {statistic}". The
+/// statistic comes from the title, checked against the series, and the line from
+/// `floor_strike`, checked against the title. When they disagree, or the series
+/// is unknown, the full title and the side are shown instead of a guess.
+pub fn kalshi_player_prop(market: &Value, ticker: &str, side: &str) -> String {
+    let title = PP_QUESTION_MARKS.replace(&clean_v(market.get("title")), "").into_owned();
+    let series = clean(ticker).split('-').next().unwrap_or("").to_uppercase();
+    let prop = prop_label(&KALSHI_PROPS, &series);
+    let count = PP_COUNT.captures(&title);
+    if title.is_empty() || (prop.is_none() && count.is_none()) {
+        return String::new();
+    }
+    let answer = match clean(side).to_lowercase().as_str() {
+        "yes" => "Yes",
+        "no" => "No",
+        _ => return title,
+    };
+    let full = format!("{title}: {answer}");
+    let Some((stat, label)) = prop else { return full };
+    let longest = PP_LONGEST.captures(&title);
+    let (player, found, line) = match (&longest, &count) {
+        (Some(c), _) => (clean(&c[1]), c[2].to_lowercase(), numero_js(&c[3])),
+        (None, Some(c)) => (clean(&c[1]), c[3].to_lowercase(), numero_js(&c[2]) - 0.5),
+        _ => return full,
+    };
+    let floor = market.get("floor_strike").filter(|v| !v.is_null());
+    let strike = clean_v(market.get("strike_type")).to_lowercase();
+    if found != stat || floor.is_none() || js::number(floor) != line || !(strike.is_empty() || strike == "greater") {
+        return full;
+    }
+    let ou = if answer == "Yes" { "Over" } else { "Under" };
+    format!("{player} {ou} {} {label}", js::numero_texto(line).unwrap_or_default())
+}
+
+/// `polymarketPlayerProp()`: the side is in the outcome and the statistic in the
+/// question, checked against `sportsMarketType`. Empty when they disagree.
+fn polymarket_player_prop(kind: &str, question: &str, outcome: &str, market_line: Option<&Value>) -> String {
+    let Some((stat, label)) = prop_label(&POLY_PROPS, kind) else { return String::new() };
+    let q = clean(question);
+    let (player, found, line) = if let Some(c) = PP_OVER_UNDER.captures(&q) {
+        (clean(&c[1]), c[2].to_lowercase(), numero_js(&c[3]))
+    } else if let Some(c) = PP_COUNT.captures(&q) {
+        (clean(&c[1]), c[3].to_lowercase(), numero_js(&c[2]) - 0.5)
+    } else if let Some(c) = PP_ANYTIME.captures(&q) {
+        (clean(&c[1]), c[2].to_lowercase(), 0.5)
+    } else {
+        return String::new();
+    };
+    let side = clean(outcome).to_lowercase();
+    let ou = match side.as_str() {
+        "yes" | "over" => "Over",
+        "no" | "under" => "Under",
+        _ => return String::new(),
+    };
+    // At a whole line, No also covers the exact number: it is not an Under.
+    if found != stat || linha_diverge(market_line, line) || (kind == "two_plus_touchdowns" && line != 1.5) || (side == "no" && line.fract() == 0.0) {
+        return String::new();
+    }
+    format!("{player} {ou} {} {label}", js::numero_texto(line).unwrap_or_default())
+}
+
+/// SX Bet player props: the statistic comes from the market `type`. `None` for
+/// an unknown type or format, which keeps the platform's own text.
+pub fn sx_player_prop(kind: Option<&Value>, selection: &str) -> Option<String> {
+    let s = clean(selection);
+    let stat = match js::number(kind.filter(|v| !v.is_null())) as i64 {
+        995 => {
+            let c = PP_SX_YES_NO.captures(&s)?;
+            return Some(format!("{} {} 0.5 touchdowns marcados", clean(&c[1]), if &c[2] == "Yes" { "Over" } else { "Under" }));
+        }
+        2400 => "jardas de passe",
+        1200 => "jardas de corrida",
+        1196 => "jardas de recepção",
+        _ => return None,
+    };
+    let c = PP_SX_LINE.captures(&s)?;
+    Some(format!("{} {} {} {stat}", clean(&c[1]), &c[2], &c[3]))
+}
+
+regex_exata!(NT_PROP_OR_MARGIN, r"(?i)^[^:]+:\s*(?:\d+\+|over\s+\d+(?:\.\d+)?\s+yards)$|\bwins by more than \d+(?:\.\d+)?\s+goals?$");
+regex_exata!(NT_WINS, r"(?i)^.+?\s+wins?$");
+regex_exata!(NT_REG_TIME, r"(?i)^Reg(?:ulation)?\s*Time\b");
+
+/// `kalshiNoTitle()`: the NO side of a Kalshi contract never shows the YES text.
+/// Kalshi sends the same `yes_sub_title` and `no_sub_title`, so a text equal to
+/// either is marked.
+pub fn kalshi_no_title(title: &str, side: &str, market: Option<&Value>) -> String {
+    if clean(side).to_lowercase() != "no" {
+        return title.to_string();
+    }
+    let bare = |s: &str| PP_QUESTION_MARKS.replace(&clean(s), "").into_owned();
+    let text = clean(title);
+    let (head, detail) = match text.find(" - ") {
+        Some(i) => (&text[..i + 3], bare(&text[i + 3..])),
+        None => ("", bare(&text)),
+    };
+    let field = |k: &str| market.map_or(String::new(), |m| bare(&clean_v(m.get(k))));
+    let (question, yes) = (field("title"), field("yes_sub_title"));
+    let same = |s: &str| s.to_lowercase() == detail.to_lowercase();
+    let yes_text = if question.is_empty() && yes.is_empty() { NT_PROP_OR_MARGIN.is_match(&detail) } else { same(&yes) || same(&question) };
+    if detail.is_empty() || !yes_text {
+        return title.to_string();
+    }
+    if head.is_empty() {
+        return format!("{detail}: No");
+    }
+    if NT_WINS.is_match(&question) && !same(&question) {
+        return format!("{head}{detail}{} No", if NT_REG_TIME.is_match(&detail) { "" } else { " ML" });
+    }
+    if !question.is_empty() && !same(&question) { format!("{head}{question}: No") } else { format!("{head}{detail} No") }
 }
 
 regex_exata!(KD_AVANCA, r"(?i)^(.+?)\s+(?:to advance|advances?)\??$");
@@ -670,7 +860,8 @@ pub fn kalshi_detail_js(m: &Value, lado_txt: &str, escopo: &Escopo, americano: b
     };
     let ou_txt = capitalizar(&total[1]);
     let linha = total[2].replacen(',', ".", 1);
-    junta_nao_vazios(&[&time, &p, &ou_txt, &linha, unit(&total[3], ""), if lado == Some("no") { "No" } else { "" }])
+    let p: &str = if CT_MARGIN_WITH_PERIOD.is_match(&time) { "" } else { &p };
+    junta_nao_vazios(&[&time, p, &ou_txt, &linha, unit(&total[3], ""), if lado == Some("no") { "No" } else { "" }])
 }
 
 regex_exata!(ET_TIPO_SEP, r"[\s-]+");
@@ -861,6 +1052,10 @@ fn extended_core(q: &str, tipo: &str, resultado: &str, linha: Option<&Value>, pr
     if tipo == "rugby_halftime_result" || tipo == "rugby_second_half_result" {
         return vence(if tipo == "rugby_halftime_result" { "1st Half" } else { "2nd Half" });
     }
+    let prop = polymarket_player_prop(&tipo, &q, &resultado, linha);
+    if !prop.is_empty() {
+        return format!("{prefixo}{prop}");
+    }
     let props = match tipo.as_str() {
         "assists" => Some("Assistências"),
         "soccer_player_shots_on_target" => Some("Chutes no alvo"),
@@ -1039,6 +1234,7 @@ pub fn kalshi_bet_qualifier(aposta: &str, fontes: &[&str]) -> String {
 }
 
 regex_exata!(MM_VS, r"(?i)\s+(?:vs\.?|versus|@)\s+");
+regex_exata!(MM_ANSWER, r"(?i):\s*(?:Yes|No)$");
 regex_exata!(MM_VS_SIMPLES, r"(?i)\s+vs\.?\s+");
 regex_exata!(MM_PERGUNTAS, r"(?i)\b(?:reach|score)\s+\d+\s+points?\s+first\??$|\bscores?\s+(?:the\s+)?first\s+(?:TD|touchdown)\??$|\b(?:first|1st)\s+\d+\s+innings?\s+winner\??$|\bneither team\s+(?:wins?|reach)\b");
 regex_exata!(MM_TOTAL, r"(?i)^(?:Over|Under)\s+\d+(?:[.,]\d+)?\s+(?:gols|goals?|runs?|pontos|points?)(?:\s+No)?$");
@@ -1054,8 +1250,12 @@ pub fn kalshi_title_missing_matchup(linha: &Value, titulo: Option<&str>) -> bool
         Some(t) => clean(t),
         None => clean_v(linha.get("title")),
     };
+    let texto = MM_ANSWER.replace(&texto, "").into_owned();
     if MM_VS.is_match(&texto) {
         return false;
+    }
+    if !player_prop_name(&texto).is_empty() {
+        return true;
     }
     let confronto = clean_v(linha.get("_kalshiTitleMeta").and_then(|m| m.get("matchup")));
     if MM_VS_SIMPLES.is_match(&confronto) {
@@ -1228,8 +1428,14 @@ fn extended_title_mercado(d: &Value, m: &Value, dica: &str) -> String {
         return String::new();
     }
     let pergunta = Value::String(q.clone());
+    // A player prop question names only the player: the matchup is in the event texts.
+    let textos: &[Value] = match d.get("_sportMeta").and_then(|s| s.get("texts")) {
+        Some(Value::Array(a)) if prop_label(&POLY_PROPS, &tipo).is_some() => a,
+        _ => &[],
+    };
     let fonte = [d.get("_titleDisplay"), d.get("title"), Some(&pergunta)]
         .into_iter()
+        .chain(textos.iter().map(Some))
         .find(|v| VS_DENTRO.is_match(clean_v(*v).split(" - ").next().unwrap_or("")))
         .flatten();
     let escolhido = if !dica.is_empty() {
@@ -1261,7 +1467,12 @@ pub fn kalshi_special_title_linha(d: &Value) -> String {
     let escopo = clean_v(meta.and_then(|m| m.get("scope")));
     let fonte = format!("{q} {escopo}");
     let lado = clean_v(d.get("outcome"));
-    let mut detalhe = compact_kalshi_total(&q, &lado, &escopo);
+    let ticker = js::texto_ou_vazio(ou(ou(d.get("ticker"), d.get("market_ticker")), d.get("slug")));
+    let prop = kalshi_player_prop(mercado, &ticker, &lado);
+    let mut detalhe = prop.clone();
+    if detalhe.is_empty() {
+        detalhe = compact_kalshi_total(&q, &lado, &escopo);
+    }
     if detalhe.is_empty() {
         detalhe = selection_detail(&q, &lado, &escopo);
     }
@@ -1276,6 +1487,9 @@ pub fn kalshi_special_title_linha(d: &Value) -> String {
             .find(|t| VS_DENTRO.is_match(t) && !KS_INTERROGACAO_DOIS_PONTOS.is_match(t));
         if let Some(c) = confronto {
             return format!("{} - {detalhe}", ET_VS_PONTO.replace(c, " vs "));
+        }
+        if !prop.is_empty() {
+            return prop;
         }
     }
     let tipo = tipo_especial_kalshi(&q, &fonte);

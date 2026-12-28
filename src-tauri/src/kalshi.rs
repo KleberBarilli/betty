@@ -738,7 +738,7 @@ async fn corrigir_titulos_cacheados(c: &Estado, linhas: &[Value], cache: &HashMa
         let Some(m) = mercados.get(&ticker) else { continue };
         let Some(ev) = m.get("event_ticker").and_then(Value::as_str).and_then(|e| eventos.get(e)) else { continue };
         novos_revisados.push((chave.clone(), assinatura.clone()));
-        if kd::pergunta_binaria(Some(m)).is_empty() {
+        if kd::pergunta_binaria(Some(m)).is_empty() && !kd::title_lacks_side(&linha) {
             continue;
         }
         let resultado = texto(linha.get("outcome")).to_lowercase();
@@ -1052,6 +1052,52 @@ mod tests {
         let mut lido: Value = serde_json::from_str(&gravado).unwrap();
         expandir_evento(&mut lido);
         (gravado, js::para_texto(&lido))
+    }
+
+    fn state() -> (tempfile::TempDir, Estado) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = crate::db::abrir(&dir.path().join("t.db")).unwrap();
+        let usuario = crate::db::usuario_local(&mut conn).unwrap();
+        let chave = std::sync::Arc::new(crate::crypto::MasterKey::from_hex(&"11".repeat(32)).unwrap());
+        let db = Db::com_leitura(conn, 1).unwrap();
+        (dir, Estado { db, chave, usuario, kalshi: Default::default(), poly: Default::default(), tracked: Default::default(), instantaneo: Default::default() })
+    }
+
+    /// Positions take the side from the sign of `position_fp`; settlements use
+    /// the amount Kalshi paid, also when the player did not play and the
+    /// contract settled at a fair price; stored rows only change the title.
+    #[test]
+    fn player_props_side_paid_amount_and_stored_titles() {
+        let (_dir, e) = state();
+        let ticker = "KXNHLPTS-26DEC28VGKMIN-MINRHARTMAN38-1";
+        let event = json!({ "event_ticker": "EV-1", "title": "Vegas vs Minnesota: Points", "_teamsTitle": "Vegas vs Minnesota", "category": "Sports", "_milestones": [{ "id": "y", "type": "hockey_game" }] });
+        let market = json!({ "ticker": ticker, "event_ticker": "EV-1", "title": "Ryan Hartman: 1+ points", "yes_sub_title": "Ryan Hartman: 1+", "no_sub_title": "Ryan Hartman: 1+", "floor_strike": 0.5, "strike_type": "greater" });
+        tauri::async_runtime::block_on(async {
+            meta_gravar(&e.db, "event", vec![("EV-1".into(), event)]).await;
+            meta_gravar(&e.db, "market", vec![(ticker.into(), market)]).await;
+            let position = |n: &str| json!({ "ticker": ticker, "position_fp": n, "market_exposure_dollars": "4.50", "realized_pnl_dollars": "0" });
+            let open = enriquecer_posicoes(&e, vec![position("-10.00"), position("10.00")]).await.unwrap();
+            assert_eq!((&open[0]["outcome"], &open[0]["title"]), (&json!("No"), &json!("Vegas vs Minnesota - Ryan Hartman Under 0.5 pontos marcados")));
+            assert_eq!((&open[1]["outcome"], &open[1]["title"]), (&json!("Yes"), &json!("Vegas vs Minnesota - Ryan Hartman Over 0.5 pontos marcados")));
+            assert_eq!((&open[0]["size"], &open[0]["avgPrice"]), (&json!(10), &json!(0.45)));
+
+            // 10 NO contracts paid 43 cents each, although the result says "yes".
+            let settlement = json!({ "ticker": ticker, "market_result": "yes", "yes_count_fp": "0", "no_count_fp": "10", "yes_total_cost_dollars": "0",
+                "no_total_cost_dollars": "4.50", "fee_cost": "0.10", "revenue": 430, "settled_time": "2026-12-29T06:00:00Z" });
+            let rows = enriquecer_liquidacoes(&e, std::slice::from_ref(&settlement)).await.unwrap();
+            assert_eq!(rows[0]["title"], open[0]["title"]);
+            assert_eq!(rows[0]["_payout"], json!(4.3));
+            assert!((rows[0]["realizedPnl"].as_f64().unwrap() + 0.3).abs() < 1e-9, "{}", rows[0]["realizedPnl"]);
+
+            // The same settlement stored with the old text.
+            let mut old = rows[0].clone();
+            old["title"] = json!("Vegas vs Minnesota - Ryan Hartman: 1+");
+            old["_kalshiTitleFormatVersion"] = json!(4);
+            let (key, signature) = (kd::chave_liquidacao(&settlement), kd::assinatura_liquidacao(&settlement));
+            salvar_liquidacoes(&e, vec![(key, signature, old)]).await.unwrap();
+            let corrected = liquidacoes_incrementais(&e, std::slice::from_ref(&settlement)).await.unwrap();
+            assert_eq!(js::para_texto(&corrected[0]), js::para_texto(&rows[0]), "only the title and its version change");
+        });
     }
 
     #[test]

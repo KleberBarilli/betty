@@ -86,7 +86,7 @@ apostas.forEach((a, i) => {
   juntar(`perda-resolvida:${i}`, { ...sem(a, '_confirmedClosedTs'), redeemable: true, curPrice: ['0', 0, '', null, ' 0 '][i % 5] }, metasDe(a));
   if (a._platform === 'kalshi') {
     juntar(`kalshi-ticker:${i}`, { ...sem(a, '_startDate'), ticker: tickers[i % tickers.length], slug: i % 2 ? a.slug : tickers[(i + 1) % tickers.length] });
-    juntar(`kalshi-versao:${i}`, { ...a, _titleDisplayVersion: i % 3 ? '28' : 28, _titleDisplay: i % 2 ? outra.title : undefined });
+    juntar(`kalshi-versao:${i}`, { ...a, _titleDisplayVersion: i % 3 ? '29' : 29, _titleDisplay: i % 2 ? outra.title : undefined });
     juntar(`kalshi-titulo:${i}`, { ...sem(a, '_kalshiTitleMeta'), title: outra.title, _kalshiTitleMeta: i % 2 ? undefined : { market: { title: 'Lakers wins?' }, scope: i % 3 ? null : 5 } });
   }
   // A assinatura: chaves em outra ordem, outra posição (`_order`) e textos com espaços e controles.

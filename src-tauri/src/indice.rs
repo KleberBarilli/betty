@@ -32,7 +32,7 @@ use crate::{exibicao, gamma, js, regex_exata};
 type R<T> = Result<T, Excecao>;
 
 /// `VERSAO_INDICE_TITULO`.
-pub const VERSAO_INDICE_TITULO: &str = "28";
+pub const VERSAO_INDICE_TITULO: &str = "29";
 
 fn verdadeiro(v: Option<&Value>) -> Option<&Value> {
     v.filter(|v| js::truthy(Some(v)))

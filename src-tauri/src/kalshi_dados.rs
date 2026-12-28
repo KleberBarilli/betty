@@ -9,7 +9,7 @@ use crate::regex_js;
 use crate::titles::{self, clean, clean_v, ou};
 
 /// `KALSHI_TITLE_FORMAT_VERSION`.
-pub const VERSAO_TITULO: i64 = 4;
+pub const VERSAO_TITULO: i64 = 5;
 
 fn campo<'a>(v: Option<&'a Value>, k: &str) -> Option<&'a Value> {
     v.and_then(|v| v.get(k))
@@ -304,8 +304,24 @@ pub fn detalhe_mercado(m: Option<&Value>, lado: Option<&str>, evento: Option<&Va
 
 regex_js!(KT_VS, r"(?i)\b(?:vs\.?|versus|@)\b");
 
-/// `kalshiTitle()`: "confronto - aposta" para um mercado Kalshi.
+/// `kalshiTitle()`: "confronto - aposta" para um mercado Kalshi. The NO side
+/// never comes out with the YES text, on any path.
 pub fn kalshi_title(m: Option<&Value>, evento: Option<&Value>, ticker: &str, lado: Option<&str>) -> String {
+    let title = side_title(m, evento, ticker, lado);
+    let Some(m) = m.filter(|m| js::truthy(Some(m)) && lado == Some("no")) else { return title };
+    if title != side_title(Some(m), evento, ticker, Some("yes")) {
+        return title;
+    }
+    let marked = titles::kalshi_no_title(&title, "no", Some(m));
+    if marked != title {
+        return marked;
+    }
+    // Only the event name was left: the contract and the side go after it.
+    let question = clean_v(ou(m.get("title"), m.get("subtitle"))).trim_end_matches('?').to_string();
+    if question.is_empty() || title.contains(" - ") { format!("{title}: No") } else { format!("{title} - {question}: No") }
+}
+
+fn side_title(m: Option<&Value>, evento: Option<&Value>, ticker: &str, lado: Option<&str>) -> String {
     let m = m.filter(|m| js::truthy(Some(m)));
     let evento = evento.filter(|e| js::truthy(Some(e)));
     if m.is_none() && evento.is_none() {
@@ -322,6 +338,10 @@ pub fn kalshi_title(m: Option<&Value>, evento: Option<&Value>, ticker: &str, lad
     } else {
         confronto.clone()
     };
+    let prop = m.map_or(String::new(), |m| titles::kalshi_player_prop(m, ticker, lado.unwrap_or("")));
+    if !prop.is_empty() {
+        return if KT_VS.is_match(&base) { format!("{base} - {prop}") } else { prop };
+    }
     let titulo_sintetico = format!("{base} - {titulo_mercado}");
     let escopo = {
         let competicao = campo(campo(evento, "product_metadata"), "competition_scope");
@@ -459,10 +479,25 @@ regex_js!(TR_SIM_NAO_FINAL, r"(?i):\s*(Yes|No)$");
 regex_js!(TR_OVER_UNDER, r"(?i)\s-\s(?:over|under)\s+\d+(?:[.,]\d+)?\s*$");
 regex_js!(TR_PRIMEIRO_INNING, r"(?i)\s-\s(?:first|1st)\s+inning\s+runs?(?:\s*:\s*(?:yes|no))?\s*$");
 
+regex_js!(TR_OLD_PROP, r"(?i)^[^:]+:\s*(?:\d+\+|over\s+\d+(?:\.\d+)?\s+yards)$");
+regex_js!(TR_OLD_MARGIN, r"(?i)\bwins?\b.*\bby\b.*\bUnder\b");
+regex_js!(TR_HAS_SIDE, r"(?i)\bUnder\b|\bNo$");
+
+/// Titles written before version 5 that hid the statistic or the side: "Player:
+/// 1+", NO bets with the YES text and NO spreads written as "wins by Under".
+pub fn title_lacks_side(row: &Value) -> bool {
+    let title = clean_v(row.get("title"));
+    let detail = title.split_once(" - ").map_or(title.as_str(), |(_, d)| d).trim();
+    TR_OLD_PROP.is_match(detail) || TR_OLD_MARGIN.is_match(detail) || (clean_v(row.get("outcome")).eq_ignore_ascii_case("no") && !TR_HAS_SIDE.is_match(detail))
+}
+
 /// `tituloKalshiPrecisaRevisar()`: títulos de versões antigas que precisam ser refeitos.
 pub fn titulo_precisa_revisar(linha: &Value) -> bool {
     if js::number(linha.get("_kalshiTitleFormatVersion")) >= VERSAO_TITULO as f64 {
         return false;
+    }
+    if title_lacks_side(linha) {
+        return true;
     }
     let titulo = clean_v(linha.get("title"));
     let detalhe = titulo.split(" - ").skip(1).collect::<Vec<_>>().join(" - ");
@@ -477,6 +512,110 @@ pub fn titulo_precisa_revisar(linha: &Value) -> bool {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    /// The same cases the interface test reads (`test_player_props.mjs`).
+    fn prop_cases(group: &str) -> Vec<Value> {
+        let all: Value = serde_json::from_str(include_str!("../../ferramentas/validacao/player_props.json")).unwrap();
+        all[group].as_array().unwrap().clone()
+    }
+
+    fn market_of(c: &Value) -> Value {
+        json!({
+            "title": c["title"], "yes_sub_title": c["sub_title"], "no_sub_title": c["sub_title"], "floor_strike": c["floor_strike"],
+            "strike_type": c.get("strike_type").cloned().unwrap_or(json!("greater")),
+        })
+    }
+
+    #[test]
+    fn kalshi_props_and_no_bets_show_the_right_side() {
+        for group in ["kalshi", "kalshi_other", "kalshi_spreads", "kalshi_unconfirmed"] {
+            for c in prop_cases(group) {
+                let ev = json!({ "title": "Team A vs Team B", "_teamsTitle": "Team A vs Team B", "product_metadata": { "competition_scope": c.get("scope") } });
+                let (m, ticker) = (market_of(&c), c["ticker"].as_str().unwrap());
+                let title = |side: &str, ev: Option<&Value>| kalshi_title(Some(&m), ev, ticker, Some(side));
+                for side in ["yes", "no"] {
+                    // Open position: the row has the backend title and no contract data.
+                    // The winner's "ML" is added when it is shown.
+                    let row = json!({ "_platform": "kalshi", "slug": ticker, "outcome": if side == "yes" { "Yes" } else { "No" },
+                        "title": title(side, Some(&ev)), "_kalshiTitleFormatVersion": VERSAO_TITULO });
+                    let expected = format!("Team A vs Team B - {}", c[side].as_str().unwrap());
+                    assert_eq!(crate::exibicao::titulo_exibicao(&row).unwrap(), expected, "{ticker}");
+                    // Spreads are margins: always a handicap, never Under or ML.
+                    if group == "kalshi_spreads" {
+                        let label = crate::breakdown::describe(&expected, c["category"].as_str().unwrap());
+                        assert_eq!(label, format!("{}{}", c["group"].as_str().unwrap(), if side == "no" { " — No" } else { "" }), "{expected}");
+                        assert_eq!(crate::breakdown::tipo_mercado(&label), "Handicap", "{expected}");
+                    } else if group != "kalshi_other" {
+                        assert_eq!(row["title"], expected, "{ticker}");
+                    }
+                }
+                // With no event, or an event with no teams, NO still differs from YES.
+                for ev in [None, Some(&json!({ "title": "Some event" }))] {
+                    assert_ne!(title("yes", ev), title("no", ev), "{ticker} {ev:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn old_titles_are_corrected_from_the_contract() {
+        for c in prop_cases("kalshi") {
+            for (side, outcome) in [("yes", "Yes"), ("no", "No")] {
+                let old = format!("Team A vs Team B - {}", c["sub_title"].as_str().unwrap());
+                let row = json!({ "_platform": "kalshi", "slug": c["ticker"], "outcome": outcome, "title": old, "_titleDisplay": old, "_kalshiTitleFormatVersion": 4,
+                    "_kalshiTitleMeta": { "matchup": "Team A vs Team B", "scope": "Team A vs Team B", "market": market_of(&c) } });
+                assert!(titulo_precisa_revisar(&row), "{old}");
+                let shown = crate::exibicao::titulo_exibicao(&row).unwrap();
+                assert_eq!(shown, format!("Team A vs Team B - {}", c[side].as_str().unwrap()));
+                let kind = crate::breakdown::tipo_mercado(&crate::breakdown::describe(shown.as_str().unwrap(), c["category"].as_str().unwrap()));
+                assert_eq!(kind, "Player props", "{shown}");
+            }
+        }
+        let spread = |title: &str| json!({ "outcome": "No", "title": title, "_kalshiTitleFormatVersion": 4 });
+        assert!(title_lacks_side(&spread("A vs B - A wins 2Q by Under 17.5 pontos")));
+        assert!(!title_lacks_side(&spread("A vs B - A wins 2Q by Over 17.5 pontos No")));
+        assert!(!title_lacks_side(&spread("A vs B - Under 45.5 pontos")));
+        let current = json!({ "outcome": "No", "title": "A vs B - Ryan Hartman: 1+", "_kalshiTitleFormatVersion": VERSAO_TITULO });
+        assert!(!titulo_precisa_revisar(&current));
+    }
+
+    /// Writes the title of every cached Kalshi market, YES and NO, one JSON per
+    /// line, to compare before and after a title change. `BETTY_TITLES_DB=<copy
+    /// of the database>`, `BETTY_TITLES_OUT=<jsonl>` and, optionally,
+    /// `BETTY_TITLES_EXTRA=<json {series: [market]}>`.
+    #[test]
+    #[ignore]
+    fn dump_market_titles() {
+        use std::io::Write;
+        let var = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("set {k}"));
+        let c = rusqlite::Connection::open_with_flags(var("BETTY_TITLES_DB"), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let read = |kind: &str| -> Vec<(String, Value)> {
+            let mut s = c.prepare("SELECT cache_key, data_json FROM kalshi_metadata_cache WHERE kind=? ORDER BY cache_key").unwrap();
+            s.query_map([kind], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                .unwrap()
+                .filter_map(|r| r.ok().and_then(|(k, d)| Some((k, serde_json::from_str(&d).ok()?))))
+                .collect()
+        };
+        let events: HashMap<String, Value> = read("event").into_iter().collect();
+        let mut out = std::io::BufWriter::new(std::fs::File::create(var("BETTY_TITLES_OUT")).unwrap());
+        let mut write = |ticker: &str, m: &Value, ev: Option<&Value>| {
+            for side in ["yes", "no"] {
+                let title = kalshi_title(Some(m), ev, ticker, Some(side));
+                writeln!(out, "{}", json!({ "ticker": ticker, "side": side, "title": title, "market": m["title"] })).unwrap();
+            }
+        };
+        for (ticker, m) in &read("market") {
+            write(ticker, m, m["event_ticker"].as_str().and_then(|t| events.get(t)));
+        }
+        if let Ok(extra) = std::env::var("BETTY_TITLES_EXTRA") {
+            let series: HashMap<String, Vec<Value>> = serde_json::from_str(&std::fs::read_to_string(extra).unwrap()).unwrap();
+            for m in series.into_values().flatten() {
+                // `_scope`: the event's own `competition_scope` ("2nd Quarter Spread").
+                let ev = json!({ "title": "Team A vs Team B", "_teamsTitle": "Team A vs Team B", "product_metadata": { "competition_scope": m["_scope"] } });
+                write(m["ticker"].as_str().unwrap(), &m, Some(&ev));
+            }
+        }
+    }
 
     /// Compara com o JS original. `BETTY_ORACULO_TITULOS=<jsonl>` e
     /// `BETTY_ORACULO_DB=<banco>` (de onde vêm mercados e eventos).

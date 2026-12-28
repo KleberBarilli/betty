@@ -1923,7 +1923,7 @@ const VERSAO_INDICE_CATEGORIA = "12";
 // Títulos são dados derivados do ledger, assim como a categoria. Esta versão
 // permite corrigir somente title_display/title_search uma única vez, sem tocar
 // em datas, PnL, stakes, métricas ou classificação já persistida.
-const VERSAO_INDICE_TITULO = "28";
+const VERSAO_INDICE_TITULO = "29";
 function versaoTituloConfirmado(d,titulo) {
 if (String(d?._platform||'').toLowerCase() !== 'kalshi')return '';
 if (globalThis.BettyMarketTitles.kalshiTitleMissingMatchup(d,titulo))return '';
@@ -3834,6 +3834,10 @@ function normalizarNomeMercadoPolymarket(d) {
 // com o usuário); qualquer coisa fora disso devolve o título original sem
 // alteração, para nunca arriscar exibir algo errado.
 function normalizarNomeMercadoKalshi(d) {
+  const title = normalizarTextoMercadoKalshi(d);
+  return globalThis.BettyMarketTitles?.kalshiNoTitle(title, d?.outcome, d?._kalshiTitleMeta?.market) ?? title;
+}
+function normalizarTextoMercadoKalshi(d) {
   if (!d || String(d._platform || "").toLowerCase() !== "kalshi") return d?.title || "";
   const specialTitle = globalThis.BettyMarketTitles?.kalshiSpecialTitle(d);
   if (specialTitle) return specialTitle;
@@ -3868,13 +3872,13 @@ function normalizarNomeMercadoKalshi(d) {
   // há como recuperar os times nesse caso; ao menos aplicamos o mesmo
   // formato Over/Under usado no resto do app, em vez de deixar a pergunta
   // bruta na tela.
-  const bareOU = raw.match(/^Will\s+(over|under)\s+([0-9]+(?:[.,]\d+)?)\s+(goals?|runs?|points?)\s+be\s+scored\??$/i);
+  const bareOU = raw.match(/^Will\s+(over|under)\s+([0-9]+(?:[.,]\d+)?)\s+(goals?|runs?|points?)\s+be\s+scored\??(?::\s*(?:Yes|No))?$/i);
   if (bareOU) {
     const ou = bareOU[1][0].toUpperCase() + bareOU[1].slice(1).toLowerCase();
     const linha = bareOU[2].replace(",", ".");
     const x = bareOU[3].toLowerCase();
     const unidade = /^run/.test(x) ? "runs" : /^point/.test(x) ? "pontos" : "gols";
-    return `${ou} ${linha} ${unidade}`;
+    return `${ou} ${linha} ${unidade}${/^no$/i.test(String(d.outcome || '').trim()) ? ' No' : ''}`;
   }
 
   const dashIdx = raw.indexOf(" - ");
@@ -3914,7 +3918,7 @@ function normalizarNomeMercadoKalshi(d) {
   m = complemento.match(/^(.+?)\s+advances?$/i);
   if (m) {
     const team = findTeam(m[1]) || m[1].trim();
-    return `${matchup} - ${team} Advances`;
+    return `${matchup} - ${team} Advances${outcomeRaw.toLowerCase() === 'no' ? ' No' : ''}`;
   }
 
   // "Reg Time: {Time}" / "Regulation Time: {Time}" -> vencedor no tempo
@@ -3922,7 +3926,10 @@ function normalizarNomeMercadoKalshi(d) {
   // para vencedor na Polymarket.
   m = complemento.match(/^Reg(?:ulation)?\s*Time\s*[:\-–—]\s*(.+)$/i);
   if (m) {
-    const team = findTeam(m[1]) || m[1].trim();
+    const named = m[1].replace(/\s+No$/i, '').trim();
+    // "Reg Time: A wins by more than 1.5 goals" is a margin, not the winner.
+    if (/\bwins?\b.*\bby\b/i.test(named)) return `${matchup} - ${named}${outcomeRaw.toLowerCase() === 'no' ? ' No' : ''}`;
+    const team = findTeam(named) || named;
     return `${matchup} - ${team} ML${outcomeRaw.toLowerCase() === 'no' ? ' No' : ''}`;
   }
 

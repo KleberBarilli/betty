@@ -61,11 +61,13 @@
       if (/^Draw No Bet(?: Period)?\b/i.test(selection)) return `Empate anula — ${scope}${negative}`;
       if (/^Double Chance\b/i.test(selection)) return `Dupla chance — ${scope}${negative}`;
       if (/^(?:Corners? (?:Match Odds|1X2)|1X2 Corners?)\b/i.test(selection)) return `Escanteios 1X2 — ${scope}${negative}`;
-      if (/^.+ wins? by more than \d+(?:[.,]\d+)? goals?$/i.test(selection)) return `Handicap Negativo — Total — ${period ? scope : 'Partida Inteira'}${negative}`;
     }
     if (/^(?:Draw|Tie|Empate)$/i.test(selection)) return `Empate — ${scope}${negative}`;
     if (teams.length === 2 && selection && teams.includes(selection.toLowerCase())) return `ML — ${scope}${negative}`;
     if (['Futebol','Basquete','Beisebol'].includes(category) && /\b(?:Chutes no alvo|Assistências|Strikeouts)\s+(?:O\/U|Over|Under)\s+\d/i.test(detail)) return 'Player props';
+    // Player props in every sport, by the statistic the title confirms.
+    const propPlayer = root.BettyMarketTitles.playerPropName(detail).toLowerCase();
+    if (propPlayer && !teams.includes(propPlayer)) return 'Player props';
     // SX Bet: jogador para marcar touchdown ("Drew Sample - No").
     const namedYesNo = detail.match(/^([^-:]+?)\s+-\s+(?:Yes|No)$/i);
     if (category === 'Futebol Americano' && namedYesNo && !matchupTeams(text).includes(namedYesNo[1].trim().toLowerCase())) return 'Player props';
@@ -150,6 +152,23 @@
   // Participantes do confronto, aceitando "A vs B" e o "A v B" da BetDEX.
   const matchupTeams = text => (text.includes(' - ') ? text.slice(0, text.indexOf(' - ')) : '').split(/\s+v(?:s\.?)?\s+/i).map(t => t.trim().toLowerCase());
   const implicitTotalUnit = {'Futebol':'gols','Hóquei':'gols','Basquete':'pontos','Futebol Americano':'pontos','Beisebol':'runs'};
+  // Kalshi spreads are margins: "A wins 2Q by Over 7.5 pontos" is A -7.5 in that
+  // period, and "A -1.5 games" is a game handicap.
+  const marginKinds = {game:'Handicap de games: ',set:'Handicap de sets: ',map:'Handicap de mapas: '};
+  const marginUnit = '(goals?|gols|points?|pontos|runs?|games?|sets?|maps?|mapas)';
+  const marginPattern = new RegExp(`^(?:Will\\s+)?(?:Reg(?:ulation)?\\s*Time\\s*:\\s*)?(.+?)\\s+wins?(?:\\s+([^:]+?))?\\s+by\\s+(?:([^:]+?)\\s+)?(?:over|more than)\\s+(\\d+(?:[.,]\\d+)?)\\s+${marginUnit}(?:\\s+in\\s+([^:]+?))?(?:\\s*\\([^()]*\\))?(?::?\\s+(Yes|No))?$`, 'i');
+  const moreGamesPattern = /^(?:Will\s+)?(.+?)\s+wins?\s+at\s+least\s+(\d+[.,]5)\s+more\s+(games|sets|maps)\s+than\s+.+?(?::?\s+(Yes|No))?$/i;
+  const gameLinePattern = /^(.+?)\s+([+-]\d+(?:\.\d+)?)\s+(games|sets|maps)(?::?\s+(Yes|No))?$/i;
+  function normalizeMargin(d) {
+    const kind = unit => marginKinds[unit.toLowerCase().replace(/^map(?:a?s)?$/, 'map').replace(/s$/, '')] || '';
+    const write = (unit, periods, team, line, answer) => `${kind(unit)}${periods.filter(Boolean).map(p => p.replace(/\bfirst (\d+) innings\b/i, '1st $1 Innings') + ' ').join('')}${team} ${line.replace(',', '.')}${answer ? ' ' + answer : ''}`;
+    const margin = d.match(marginPattern);
+    if (margin) return write(margin[5], [margin[2], margin[3], margin[6]], margin[1], '-' + margin[4], margin[7]);
+    const more = d.match(moreGamesPattern);
+    if (more) return write(more[3], [], more[1], '-' + more[2], more[4]);
+    const line = d.match(gameLinePattern);
+    return line ? write(line[3], [], line[1], line[2], line[4]) : d;
+  }
   // Reescreve no formato comum as seleções das casas novas, antes da análise:
   // - "Lay X" da BetDEX e "Not X" da SX Bet são a aposta contra X (como "X ML No");
   // - "Total Period Second Half: Over 82.5" (Cloudbet) e "Total Goals Over/Under: Over 2.5" (BetDEX);
@@ -169,6 +188,7 @@
       .replace(/^((?:Over|Under) [\d.,]+) \(([^()]+)\)$/i, '$2 $1')
       .replace(/^((?:1st|2nd) Half|[1-4](?:st|nd|rd|th) Quarter) Total(?:s| Goals Over\/Under)?:\s*/i, '$1 ');
     d = d.replace(/^Total(?:\s+(?:Goals|Points|Runs))?(?:\s+Over\/Under)?(?:\s+Period(?:\s+((?:First|Second)\s+Half|[12]h))?)?\s*:\s*((?:Over|Under)\b.*)$/i, (_, half, rest) => (half ? half + ' ' : '') + rest);
+    d = normalizeMargin(d);
     const unit = implicitTotalUnit[category];
     const bare = d.match(/^(.*?)(\b(?:Over|Under) \d+(?:[.,]\d+)?)( No)?$/i);
     if (unit && bare) {

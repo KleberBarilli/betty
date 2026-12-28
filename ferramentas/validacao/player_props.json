@@ -1,0 +1,922 @@
+{
+ "kalshi": [
+  {
+   "ticker": "KXNBAPTS-26DEC28CLEBOS-BOSSHAUSER30-15",
+   "title": "Sam Hauser: 15+ points",
+   "sub_title": "Sam Hauser: 15+",
+   "floor_strike": 14.5,
+   "category": "Basquete",
+   "yes": "Sam Hauser Over 14.5 pontos marcados",
+   "no": "Sam Hauser Under 14.5 pontos marcados",
+   "yes_en": "Sam Hauser Over 14.5 points",
+   "no_en": "Sam Hauser Under 14.5 points"
+  },
+  {
+   "ticker": "KXNBAREB-26DEC28NOPTOR-TORCMURRAYBOYLES30-12",
+   "title": "Collin Murray-Boyles: 12+ rebounds",
+   "sub_title": "Collin Murray-Boyles: 12+",
+   "floor_strike": 11.5,
+   "category": "Basquete",
+   "yes": "Collin Murray-Boyles Over 11.5 rebotes",
+   "no": "Collin Murray-Boyles Under 11.5 rebotes",
+   "yes_en": "Collin Murray-Boyles Over 11.5 rebounds",
+   "no_en": "Collin Murray-Boyles Under 11.5 rebounds"
+  },
+  {
+   "ticker": "KXNBAAST-26DEC28GSWPHX-GSWBWILLIAMS10-8",
+   "title": "Brandon Williams: 8+ assists",
+   "sub_title": "Brandon Williams: 8+",
+   "floor_strike": 7.5,
+   "category": "Basquete",
+   "yes": "Brandon Williams Over 7.5 assistências",
+   "no": "Brandon Williams Under 7.5 assistências",
+   "yes_en": "Brandon Williams Over 7.5 assists",
+   "no_en": "Brandon Williams Under 7.5 assists"
+  },
+  {
+   "ticker": "KXNBA3PT-26DEC28GSWPHX-PHXDMURRAY5-1",
+   "title": "Dejounte Murray: 1+ threes",
+   "sub_title": "Dejounte Murray: 1+",
+   "floor_strike": 0.5,
+   "category": "Basquete",
+   "yes": "Dejounte Murray Over 0.5 bolas de 3",
+   "no": "Dejounte Murray Under 0.5 bolas de 3",
+   "yes_en": "Dejounte Murray Over 0.5 threes",
+   "no_en": "Dejounte Murray Under 0.5 threes"
+  },
+  {
+   "ticker": "KXNBASTL-26DEC28CLEBOS-CLEEMOBLEY4-2",
+   "title": "Evan Mobley: 2+ steals",
+   "sub_title": "Evan Mobley: 2+",
+   "floor_strike": 1.5,
+   "category": "Basquete",
+   "yes": "Evan Mobley Over 1.5 roubos",
+   "no": "Evan Mobley Under 1.5 roubos",
+   "yes_en": "Evan Mobley Over 1.5 steals",
+   "no_en": "Evan Mobley Under 1.5 steals"
+  },
+  {
+   "ticker": "KXNBABLK-26DEC28CLEBOS-CLEEMOBLEY4-2",
+   "title": "Evan Mobley: 2+ blocks",
+   "sub_title": "Evan Mobley: 2+",
+   "floor_strike": 1.5,
+   "category": "Basquete",
+   "yes": "Evan Mobley Over 1.5 bloqueios",
+   "no": "Evan Mobley Under 1.5 bloqueios",
+   "yes_en": "Evan Mobley Over 1.5 blocks",
+   "no_en": "Evan Mobley Under 1.5 blocks"
+  },
+  {
+   "ticker": "KXNBASTOCK-26DEC28CLEBOS-BOSPGEORGE13-3",
+   "title": "Paul George: 3+ combined steals and blocks",
+   "sub_title": "Paul George: 3+",
+   "floor_strike": 2.5,
+   "category": "Basquete",
+   "yes": "Paul George Over 2.5 roubos + bloqueios",
+   "no": "Paul George Under 2.5 roubos + bloqueios",
+   "yes_en": "Paul George Over 2.5 steals + blocks",
+   "no_en": "Paul George Under 2.5 steals + blocks"
+  },
+  {
+   "ticker": "KXNBAPRA-26DEC28CLEBOS-CLEDMITCHELL45-20",
+   "title": "Donovan Mitchell: 20+ combined points, rebounds, and assists",
+   "sub_title": "Donovan Mitchell: 20+",
+   "floor_strike": 19.5,
+   "category": "Basquete",
+   "yes": "Donovan Mitchell Over 19.5 pontos + rebotes + assistências",
+   "no": "Donovan Mitchell Under 19.5 pontos + rebotes + assistências",
+   "yes_en": "Donovan Mitchell Over 19.5 points + rebounds + assists",
+   "no_en": "Donovan Mitchell Under 19.5 points + rebounds + assists"
+  },
+  {
+   "ticker": "KXNHLGOAL-26DEC28EDMWSH-WSHRLEONARD9-1",
+   "title": "Ryan Leonard: 1+ goals",
+   "sub_title": "Ryan Leonard: 1+",
+   "floor_strike": 0.5,
+   "category": "Hóquei",
+   "yes": "Ryan Leonard Over 0.5 gols marcados",
+   "no": "Ryan Leonard Under 0.5 gols marcados",
+   "yes_en": "Ryan Leonard Over 0.5 goals",
+   "no_en": "Ryan Leonard Under 0.5 goals"
+  },
+  {
+   "ticker": "KXNHLAST-26DEC28DETBUF-DETACOPP18-1",
+   "title": "Andrew Copp: 1+ assists",
+   "sub_title": "Andrew Copp: 1+",
+   "floor_strike": 0.5,
+   "category": "Hóquei",
+   "yes": "Andrew Copp Over 0.5 assistências",
+   "no": "Andrew Copp Under 0.5 assistências",
+   "yes_en": "Andrew Copp Over 0.5 assists",
+   "no_en": "Andrew Copp Under 0.5 assists"
+  },
+  {
+   "ticker": "KXNHLPTS-26DEC28VGKMIN-MINRHARTMAN38-1",
+   "title": "Ryan Hartman: 1+ points",
+   "sub_title": "Ryan Hartman: 1+",
+   "floor_strike": 0.5,
+   "category": "Hóquei",
+   "yes": "Ryan Hartman Over 0.5 pontos marcados",
+   "no": "Ryan Hartman Under 0.5 pontos marcados",
+   "yes_en": "Ryan Hartman Over 0.5 points",
+   "no_en": "Ryan Hartman Under 0.5 points"
+  },
+  {
+   "ticker": "KXNHLPTS-26DEC28NSHFLA-NSHROREILLY90-1",
+   "title": "Ryan O'Reilly: 1+ points",
+   "sub_title": "Ryan O'Reilly: 1+",
+   "floor_strike": 0.5,
+   "category": "Hóquei",
+   "yes": "Ryan O'Reilly Over 0.5 pontos marcados",
+   "no": "Ryan O'Reilly Under 0.5 pontos marcados",
+   "yes_en": "Ryan O'Reilly Over 0.5 points",
+   "no_en": "Ryan O'Reilly Under 0.5 points"
+  },
+  {
+   "ticker": "KXNHLPTS-26DEC28VGKMIN-MINKKAPRIZOV97-2",
+   "title": "Kirill Kaprizov: 2+ points",
+   "sub_title": "Kirill Kaprizov: 2+",
+   "floor_strike": 1.5,
+   "category": "Hóquei",
+   "yes": "Kirill Kaprizov Over 1.5 pontos marcados",
+   "no": "Kirill Kaprizov Under 1.5 pontos marcados",
+   "yes_en": "Kirill Kaprizov Over 1.5 points",
+   "no_en": "Kirill Kaprizov Under 1.5 points"
+  },
+  {
+   "ticker": "KXNHLSAVE-26DEC28DETBUF-DETMPOSTAVA35-23",
+   "title": "Michal Postava: 23+ saves",
+   "sub_title": "Michal Postava: 23+",
+   "floor_strike": 22.5,
+   "category": "Hóquei",
+   "yes": "Michal Postava Over 22.5 defesas",
+   "no": "Michal Postava Under 22.5 defesas",
+   "yes_en": "Michal Postava Over 22.5 saves",
+   "no_en": "Michal Postava Under 22.5 saves"
+  },
+  {
+   "ticker": "KXNFLTD-26DEC28NYGDET-DETJGOFF16-1",
+   "title": "Jared Goff: 1+ touchdowns",
+   "sub_title": "Jared Goff: 1+",
+   "floor_strike": 0.5,
+   "category": "Futebol Americano",
+   "yes": "Jared Goff Over 0.5 touchdowns marcados",
+   "no": "Jared Goff Under 0.5 touchdowns marcados",
+   "yes_en": "Jared Goff Over 0.5 touchdowns scored",
+   "no_en": "Jared Goff Under 0.5 touchdowns scored"
+  },
+  {
+   "ticker": "KXNFLPASSYDS-26DEC27JACDAL-JACTLAWRENCE16-125",
+   "title": "Trevor Lawrence: 125+ passing yards",
+   "sub_title": "Trevor Lawrence: 125+",
+   "floor_strike": 124.5,
+   "category": "Futebol Americano",
+   "yes": "Trevor Lawrence Over 124.5 jardas de passe",
+   "no": "Trevor Lawrence Under 124.5 jardas de passe",
+   "yes_en": "Trevor Lawrence Over 124.5 passing yards",
+   "no_en": "Trevor Lawrence Under 124.5 passing yards"
+  },
+  {
+   "ticker": "KXNFLRSHYDS-26DEC31BALCIN-BALJBRISSETT7-30",
+   "title": "Jacoby Brissett: 30+ rushing yards",
+   "sub_title": "Jacoby Brissett: 30+",
+   "floor_strike": 29.5,
+   "category": "Futebol Americano",
+   "yes": "Jacoby Brissett Over 29.5 jardas de corrida",
+   "no": "Jacoby Brissett Under 29.5 jardas de corrida",
+   "yes_en": "Jacoby Brissett Over 29.5 rushing yards",
+   "no_en": "Jacoby Brissett Under 29.5 rushing yards"
+  },
+  {
+   "ticker": "KXNFLRECYDS-26DEC28NYGDET-NYGJHYATT81-50",
+   "title": "Jalin Hyatt: 50+ receiving yards",
+   "sub_title": "Jalin Hyatt: 50+",
+   "floor_strike": 49.5,
+   "category": "Futebol Americano",
+   "yes": "Jalin Hyatt Over 49.5 jardas de recepção",
+   "no": "Jalin Hyatt Under 49.5 jardas de recepção",
+   "yes_en": "Jalin Hyatt Over 49.5 receiving yards",
+   "no_en": "Jalin Hyatt Under 49.5 receiving yards"
+  },
+  {
+   "ticker": "KXNFLRRYDS-26DEC27JACDAL-DALJWILLIAMS33-30",
+   "title": "Javonte Williams: 30+ rushing and receiving yards combined",
+   "sub_title": "Javonte Williams: 30+",
+   "floor_strike": 29.5,
+   "category": "Futebol Americano",
+   "yes": "Javonte Williams Over 29.5 jardas de corrida + recepção",
+   "no": "Javonte Williams Under 29.5 jardas de corrida + recepção",
+   "yes_en": "Javonte Williams Over 29.5 rushing + receiving yards",
+   "no_en": "Javonte Williams Under 29.5 rushing + receiving yards"
+  },
+  {
+   "ticker": "KXNFLREC-26DEC28NYGDET-NYGJHYATT81-3",
+   "title": "Jalin Hyatt: 3+ receptions",
+   "sub_title": "Jalin Hyatt: 3+",
+   "floor_strike": 2.5,
+   "category": "Futebol Americano",
+   "yes": "Jalin Hyatt Over 2.5 recepções",
+   "no": "Jalin Hyatt Under 2.5 recepções",
+   "yes_en": "Jalin Hyatt Over 2.5 receptions",
+   "no_en": "Jalin Hyatt Under 2.5 receptions"
+  },
+  {
+   "ticker": "KXNFLPASSTDS-26DEC31BALCIN-CINJBURROW9-6",
+   "title": "Joe Burrow: 6+ passing touchdowns",
+   "sub_title": "Joe Burrow: 6+",
+   "floor_strike": 5.5,
+   "category": "Futebol Americano",
+   "yes": "Joe Burrow Over 5.5 touchdowns de passe",
+   "no": "Joe Burrow Under 5.5 touchdowns de passe",
+   "yes_en": "Joe Burrow Over 5.5 passing touchdowns",
+   "no_en": "Joe Burrow Under 5.5 passing touchdowns"
+  },
+  {
+   "ticker": "KXNFLPASSCOMP-26DEC27NENYJ-NETDEVITO16-24",
+   "title": "Tommy DeVito: 24+ passing completions",
+   "sub_title": "Tommy DeVito: 24+",
+   "floor_strike": 23.5,
+   "category": "Futebol Americano",
+   "yes": "Tommy DeVito Over 23.5 passes completos",
+   "no": "Tommy DeVito Under 23.5 passes completos",
+   "yes_en": "Tommy DeVito Over 23.5 passing completions",
+   "no_en": "Tommy DeVito Under 23.5 passing completions"
+  },
+  {
+   "ticker": "KXNFLPASSINT-26DEC27NENYJ-NETDEVITO16-3",
+   "title": "Tommy DeVito: 3+ passing interceptions",
+   "sub_title": "Tommy DeVito: 3+",
+   "floor_strike": 2.5,
+   "category": "Futebol Americano",
+   "yes": "Tommy DeVito Over 2.5 interceptações lançadas",
+   "no": "Tommy DeVito Under 2.5 interceptações lançadas",
+   "yes_en": "Tommy DeVito Over 2.5 interceptions thrown",
+   "no_en": "Tommy DeVito Under 2.5 interceptions thrown"
+  },
+  {
+   "ticker": "KXNFLLONGREC-26DEC28NYGDET-DETJWILLIAMS1-26",
+   "title": "Jameson Williams: longest reception over 25.5 yards",
+   "sub_title": "Jameson Williams: over 25.5 yards",
+   "floor_strike": 25.5,
+   "category": "Futebol Americano",
+   "yes": "Jameson Williams Over 25.5 jardas na recepção mais longa",
+   "no": "Jameson Williams Under 25.5 jardas na recepção mais longa",
+   "yes_en": "Jameson Williams Over 25.5 yards on longest reception",
+   "no_en": "Jameson Williams Under 25.5 yards on longest reception"
+  },
+  {
+   "ticker": "KXNFLLONGRSH-26DEC28NYGDET-NYGTTRACY29-10",
+   "title": "Tyrone Tracy Jr.: longest rush over 9.5 yards",
+   "sub_title": "Tyrone Tracy Jr.: over 9.5 yards",
+   "floor_strike": 9.5,
+   "category": "Futebol Americano",
+   "yes": "Tyrone Tracy Jr. Over 9.5 jardas na corrida mais longa",
+   "no": "Tyrone Tracy Jr. Under 9.5 jardas na corrida mais longa",
+   "yes_en": "Tyrone Tracy Jr. Over 9.5 yards on longest rush",
+   "no_en": "Tyrone Tracy Jr. Under 9.5 yards on longest rush"
+  }
+ ],
+ "kalshi_other": [
+  {
+   "ticker": "KXNFLTOTAL-26DEC27JACDAL-81",
+   "title": "Full Game: over 80.5 points scored?",
+   "sub_title": "Over 80.5 points",
+   "floor_strike": 80.5,
+   "strike_type": "greater",
+   "yes": "Over 80.5 pontos",
+   "no": "Under 80.5 pontos"
+  },
+  {
+   "ticker": "KXNFLSPREAD-27JAN03DENNE-NE8",
+   "title": "Team A wins by over 7.5 points?",
+   "sub_title": "Team A wins by over 7.5 points",
+   "floor_strike": 7.5,
+   "strike_type": "greater",
+   "yes": "Team A wins by Over 7.5 pontos",
+   "no": "Team A wins by Over 7.5 pontos No"
+  },
+  {
+   "ticker": "KXUELSPREAD-26DEC10BOUVIK-BOU2",
+   "title": "Team A wins by more than 1.5 goals?",
+   "sub_title": "Team A wins by more than 1.5 goals",
+   "floor_strike": 1.5,
+   "strike_type": "greater",
+   "yes": "Team A wins by more than 1.5 goals",
+   "no": "Team A wins by more than 1.5 goals No"
+  },
+  {
+   "ticker": "KXNFLGAME-27JAN03DENNE-NE",
+   "title": "Team A wins",
+   "sub_title": "Team A",
+   "floor_strike": null,
+   "strike_type": "structured",
+   "yes": "Team A ML",
+   "no": "Team A ML No"
+  },
+  {
+   "ticker": "KXFACUPGAME-27JAN03DENNE-NE",
+   "title": "Team A wins",
+   "sub_title": "Reg Time: Team A",
+   "floor_strike": null,
+   "strike_type": "structured",
+   "yes": "Team A ML",
+   "no": "Team A ML No"
+  },
+  {
+   "ticker": "KXFIFAWADVANCE-26DEC05AUTCHE-AUT",
+   "title": "Team A To Advance",
+   "sub_title": "Team A advances",
+   "floor_strike": null,
+   "strike_type": "structured",
+   "yes": "Team A Advances",
+   "no": "Team A Advances No"
+  },
+  {
+   "ticker": "KXNCAAF1H-26OCT13DELMTU-TIE",
+   "title": "Tie in the 1st half",
+   "sub_title": "Tie",
+   "floor_strike": null,
+   "strike_type": "structured",
+   "yes": "Tie",
+   "no": "Tie in the 1st half: No"
+  },
+  {
+   "ticker": "KXNFLLONGESTTD-26DEC21NEKC-34",
+   "title": "Longest Touchdown: Over 33.5 yards",
+   "sub_title": "Over 33.5 yards",
+   "floor_strike": 33.5,
+   "strike_type": "greater",
+   "yes": "Over 33.5 yards",
+   "no": "Longest Touchdown: Over 33.5 yards: No"
+  },
+  {
+   "ticker": "KXMLBHIT-26JUN01NYYBOS-NYYAJUDGE99-2",
+   "title": "Aaron Judge: 2+ hits",
+   "sub_title": "Aaron Judge: 2+",
+   "floor_strike": 1.5,
+   "strike_type": "greater",
+   "yes": "Aaron Judge: 2+ hits: Yes",
+   "no": "Aaron Judge: 2+ hits: No"
+  }
+ ],
+ "kalshi_unconfirmed": [
+  {
+   "ticker": "KXNHLPTS-26DEC28VGKMIN-MINRHARTMAN38-1",
+   "title": "Ryan Hartman: 1+ points",
+   "sub_title": "Ryan Hartman: 1+",
+   "floor_strike": 1.5,
+   "strike_type": "greater",
+   "yes": "Ryan Hartman: 1+ points: Yes",
+   "no": "Ryan Hartman: 1+ points: No"
+  },
+  {
+   "ticker": "KXNHLPTS-26DEC28VGKMIN-MINRHARTMAN38-1",
+   "title": "Ryan Hartman: 1+ points",
+   "sub_title": "Ryan Hartman: 1+",
+   "floor_strike": null,
+   "strike_type": "greater",
+   "yes": "Ryan Hartman: 1+ points: Yes",
+   "no": "Ryan Hartman: 1+ points: No"
+  },
+  {
+   "ticker": "KXNHLPTS-26DEC28VGKMIN-MINRHARTMAN38-1",
+   "title": "Ryan Hartman: 1+ points",
+   "sub_title": "Ryan Hartman: 1+",
+   "floor_strike": 0.5,
+   "strike_type": "less",
+   "yes": "Ryan Hartman: 1+ points: Yes",
+   "no": "Ryan Hartman: 1+ points: No"
+  },
+  {
+   "ticker": "KXNHLPTS-26DEC28VGKMIN-MINRHARTMAN38-1",
+   "title": "Ryan Hartman: 1+ goals",
+   "sub_title": "Ryan Hartman: 1+",
+   "floor_strike": 0.5,
+   "strike_type": "greater",
+   "yes": "Ryan Hartman: 1+ goals: Yes",
+   "no": "Ryan Hartman: 1+ goals: No"
+  },
+  {
+   "ticker": "KXNFLRECYDS-26DEC28NYGDET-DETJWILLIAMS1-26",
+   "title": "Jameson Williams: longest reception over 25.5 yards",
+   "sub_title": "Jameson Williams: over 25.5 yards",
+   "floor_strike": 25.5,
+   "strike_type": "greater",
+   "yes": "Jameson Williams: longest reception over 25.5 yards: Yes",
+   "no": "Jameson Williams: longest reception over 25.5 yards: No"
+  }
+ ],
+ "polymarket": [
+  {
+   "type": "passing_yards",
+   "question": "J.J. McCarthy: Passing Yards O/U 124.5",
+   "line": 124.5,
+   "category": "Futebol Americano",
+   "outcomes": [
+    {
+     "outcome": "Over",
+     "pt": "J.J. McCarthy Over 124.5 jardas de passe",
+     "en": "J.J. McCarthy Over 124.5 passing yards"
+    },
+    {
+     "outcome": "Under",
+     "pt": "J.J. McCarthy Under 124.5 jardas de passe",
+     "en": "J.J. McCarthy Under 124.5 passing yards"
+    }
+   ]
+  },
+  {
+   "type": "passing_touchdowns",
+   "question": "Jared Goff: Passing Touchdowns O/U 2.5",
+   "line": 2.5,
+   "category": "Futebol Americano",
+   "outcomes": [
+    {
+     "outcome": "Over",
+     "pt": "Jared Goff Over 2.5 touchdowns de passe",
+     "en": "Jared Goff Over 2.5 passing touchdowns"
+    },
+    {
+     "outcome": "Under",
+     "pt": "Jared Goff Under 2.5 touchdowns de passe",
+     "en": "Jared Goff Under 2.5 passing touchdowns"
+    }
+   ]
+  },
+  {
+   "type": "rushing_yards",
+   "question": "Tyrone Tracy Jr.: Rushing Yards O/U 39.5",
+   "line": 39.5,
+   "category": "Futebol Americano",
+   "outcomes": [
+    {
+     "outcome": "Over",
+     "pt": "Tyrone Tracy Jr. Over 39.5 jardas de corrida",
+     "en": "Tyrone Tracy Jr. Over 39.5 rushing yards"
+    },
+    {
+     "outcome": "Under",
+     "pt": "Tyrone Tracy Jr. Under 39.5 jardas de corrida",
+     "en": "Tyrone Tracy Jr. Under 39.5 rushing yards"
+    }
+   ]
+  },
+  {
+   "type": "receiving_yards",
+   "question": "Sam LaPorta: Receiving Yards O/U 79.5",
+   "line": 79.5,
+   "category": "Futebol Americano",
+   "outcomes": [
+    {
+     "outcome": "Over",
+     "pt": "Sam LaPorta Over 79.5 jardas de recepção",
+     "en": "Sam LaPorta Over 79.5 receiving yards"
+    },
+    {
+     "outcome": "Under",
+     "pt": "Sam LaPorta Under 79.5 jardas de recepção",
+     "en": "Sam LaPorta Under 79.5 receiving yards"
+    }
+   ]
+  },
+  {
+   "type": "receptions",
+   "question": "Isaiah Likely: Receptions O/U 2.5",
+   "line": 2.5,
+   "category": "Futebol Americano",
+   "outcomes": [
+    {
+     "outcome": "Over",
+     "pt": "Isaiah Likely Over 2.5 recepções",
+     "en": "Isaiah Likely Over 2.5 receptions"
+    },
+    {
+     "outcome": "Under",
+     "pt": "Isaiah Likely Under 2.5 recepções",
+     "en": "Isaiah Likely Under 2.5 receptions"
+    }
+   ]
+  },
+  {
+   "type": "longest_reception",
+   "question": "Isaiah Likely: Longest Reception O/U 19.5",
+   "line": 19.5,
+   "category": "Futebol Americano",
+   "outcomes": [
+    {
+     "outcome": "Over",
+     "pt": "Isaiah Likely Over 19.5 jardas na recepção mais longa",
+     "en": "Isaiah Likely Over 19.5 yards on longest reception"
+    },
+    {
+     "outcome": "Under",
+     "pt": "Isaiah Likely Under 19.5 jardas na recepção mais longa",
+     "en": "Isaiah Likely Under 19.5 yards on longest reception"
+    }
+   ]
+  },
+  {
+   "type": "anytime_touchdowns",
+   "question": "Cam Skattebo: Anytime Touchdown",
+   "line": null,
+   "category": "Futebol Americano",
+   "outcomes": [
+    {
+     "outcome": "Yes",
+     "pt": "Cam Skattebo Over 0.5 touchdowns marcados",
+     "en": "Cam Skattebo Over 0.5 touchdowns scored"
+    },
+    {
+     "outcome": "No",
+     "pt": "Cam Skattebo Under 0.5 touchdowns marcados",
+     "en": "Cam Skattebo Under 0.5 touchdowns scored"
+    }
+   ]
+  },
+  {
+   "type": "two_plus_touchdowns",
+   "question": "Cam Skattebo: 2+ Touchdowns",
+   "line": null,
+   "category": "Futebol Americano",
+   "outcomes": [
+    {
+     "outcome": "Yes",
+     "pt": "Cam Skattebo Over 1.5 touchdowns marcados",
+     "en": "Cam Skattebo Over 1.5 touchdowns scored"
+    },
+    {
+     "outcome": "No",
+     "pt": "Cam Skattebo Under 1.5 touchdowns marcados",
+     "en": "Cam Skattebo Under 1.5 touchdowns scored"
+    }
+   ]
+  },
+  {
+   "type": "points",
+   "question": "Saddiq Bey: Points O/U 10.5",
+   "line": 10.5,
+   "category": "Basquete",
+   "outcomes": [
+    {
+     "outcome": "Yes",
+     "pt": "Saddiq Bey Over 10.5 pontos marcados",
+     "en": "Saddiq Bey Over 10.5 points"
+    },
+    {
+     "outcome": "No",
+     "pt": "Saddiq Bey Under 10.5 pontos marcados",
+     "en": "Saddiq Bey Under 10.5 points"
+    }
+   ]
+  },
+  {
+   "type": "rebounds",
+   "question": "Jordan Goodwin: Rebounds O/U 4.5",
+   "line": 4.5,
+   "category": "Basquete",
+   "outcomes": [
+    {
+     "outcome": "Yes",
+     "pt": "Jordan Goodwin Over 4.5 rebotes",
+     "en": "Jordan Goodwin Over 4.5 rebounds"
+    },
+    {
+     "outcome": "No",
+     "pt": "Jordan Goodwin Under 4.5 rebotes",
+     "en": "Jordan Goodwin Under 4.5 rebounds"
+    }
+   ]
+  },
+  {
+   "type": "assists",
+   "question": "Oso Ighodaro: Assists O/U 5.5",
+   "line": 5.5,
+   "category": "Basquete",
+   "outcomes": [
+    {
+     "outcome": "Yes",
+     "pt": "Oso Ighodaro Over 5.5 assistências",
+     "en": "Oso Ighodaro Over 5.5 assists"
+    },
+    {
+     "outcome": "No",
+     "pt": "Oso Ighodaro Under 5.5 assistências",
+     "en": "Oso Ighodaro Under 5.5 assists"
+    }
+   ]
+  },
+  {
+   "type": "threes",
+   "question": "Sam Hauser: 3-Pointers Made O/U 3.5",
+   "line": 3.5,
+   "category": "Basquete",
+   "outcomes": [
+    {
+     "outcome": "Yes",
+     "pt": "Sam Hauser Over 3.5 bolas de 3",
+     "en": "Sam Hauser Over 3.5 threes"
+    },
+    {
+     "outcome": "No",
+     "pt": "Sam Hauser Under 3.5 bolas de 3",
+     "en": "Sam Hauser Under 3.5 threes"
+    }
+   ]
+  },
+  {
+   "type": "steals",
+   "question": "Jordan Walsh: Steals O/U 0.5",
+   "line": 0.5,
+   "category": "Basquete",
+   "outcomes": [
+    {
+     "outcome": "Yes",
+     "pt": "Jordan Walsh Over 0.5 roubos",
+     "en": "Jordan Walsh Over 0.5 steals"
+    },
+    {
+     "outcome": "No",
+     "pt": "Jordan Walsh Under 0.5 roubos",
+     "en": "Jordan Walsh Under 0.5 steals"
+    }
+   ]
+  },
+  {
+   "type": "blocks",
+   "question": "Paul George: Blocks O/U 1.5",
+   "line": 1.5,
+   "category": "Basquete",
+   "outcomes": [
+    {
+     "outcome": "Yes",
+     "pt": "Paul George Over 1.5 bloqueios",
+     "en": "Paul George Over 1.5 blocks"
+    },
+    {
+     "outcome": "No",
+     "pt": "Paul George Under 1.5 bloqueios",
+     "en": "Paul George Under 1.5 blocks"
+    }
+   ]
+  },
+  {
+   "type": "soccer_player_goals",
+   "question": "Antoine Semenyo: 2+ goals",
+   "line": 1.5,
+   "category": "Futebol",
+   "outcomes": [
+    {
+     "outcome": "Yes",
+     "pt": "Antoine Semenyo Over 1.5 gols marcados",
+     "en": "Antoine Semenyo Over 1.5 goals"
+    },
+    {
+     "outcome": "No",
+     "pt": "Antoine Semenyo Under 1.5 gols marcados",
+     "en": "Antoine Semenyo Under 1.5 goals"
+    }
+   ]
+  },
+  {
+   "type": "soccer_player_assists",
+   "question": "Mike Fondop-Talom: 1+ assists",
+   "line": 0.5,
+   "category": "Futebol",
+   "outcomes": [
+    {
+     "outcome": "Yes",
+     "pt": "Mike Fondop-Talom Over 0.5 assistências",
+     "en": "Mike Fondop-Talom Over 0.5 assists"
+    },
+    {
+     "outcome": "No",
+     "pt": "Mike Fondop-Talom Under 0.5 assistências",
+     "en": "Mike Fondop-Talom Under 0.5 assists"
+    }
+   ]
+  },
+  {
+   "type": "soccer_player_shots_on_target",
+   "question": "Víctor Guzmán: 2+ shots on target",
+   "line": 1.5,
+   "category": "Futebol",
+   "outcomes": [
+    {
+     "outcome": "Yes",
+     "pt": "Víctor Guzmán Over 1.5 chutes no alvo",
+     "en": "Víctor Guzmán Over 1.5 shots on target"
+    },
+    {
+     "outcome": "No",
+     "pt": "Víctor Guzmán Under 1.5 chutes no alvo",
+     "en": "Víctor Guzmán Under 1.5 shots on target"
+    }
+   ]
+  }
+ ],
+ "sxbet": [
+  {
+   "type": 995,
+   "over": "Isaiah Likely - Yes",
+   "under": "Isaiah Likely - No",
+   "over_pt": "Isaiah Likely Over 0.5 touchdowns marcados",
+   "under_pt": "Isaiah Likely Under 0.5 touchdowns marcados",
+   "over_en": "Isaiah Likely Over 0.5 touchdowns scored",
+   "under_en": "Isaiah Likely Under 0.5 touchdowns scored"
+  },
+  {
+   "type": 2400,
+   "over": "J.J. McCarthy Over 221.5",
+   "under": "J.J. McCarthy Under 221.5",
+   "over_pt": "J.J. McCarthy Over 221.5 jardas de passe",
+   "under_pt": "J.J. McCarthy Under 221.5 jardas de passe",
+   "over_en": "J.J. McCarthy Over 221.5 passing yards",
+   "under_en": "J.J. McCarthy Under 221.5 passing yards"
+  },
+  {
+   "type": 1200,
+   "over": "Jahmyr Gibbs Over 109.5",
+   "under": "Jahmyr Gibbs Under 109.5",
+   "over_pt": "Jahmyr Gibbs Over 109.5 jardas de corrida",
+   "under_pt": "Jahmyr Gibbs Under 109.5 jardas de corrida",
+   "over_en": "Jahmyr Gibbs Over 109.5 rushing yards",
+   "under_en": "Jahmyr Gibbs Under 109.5 rushing yards"
+  },
+  {
+   "type": 1196,
+   "over": "Jahmyr Gibbs Over 35.5",
+   "under": "Jahmyr Gibbs Under 35.5",
+   "over_pt": "Jahmyr Gibbs Over 35.5 jardas de recepção",
+   "under_pt": "Jahmyr Gibbs Under 35.5 jardas de recepção",
+   "over_en": "Jahmyr Gibbs Over 35.5 receiving yards",
+   "under_en": "Jahmyr Gibbs Under 35.5 receiving yards"
+  }
+ ],
+ "kalshi_spreads": [
+  {
+   "ticker": "KXNFLSPREAD-27JAN03DENNE-NE8",
+   "title": "Team A wins by over 7.5 points?",
+   "sub_title": "Team A wins by over 7.5 points",
+   "floor_strike": 7.5,
+   "scope": "Spread",
+   "category": "Futebol Americano",
+   "yes": "Team A wins by Over 7.5 pontos",
+   "no": "Team A wins by Over 7.5 pontos No",
+   "group": "Handicap Negativo — Total — Partida Inteira"
+  },
+  {
+   "ticker": "KXNFL1HSPREAD-26DEC27JACDAL-JAC28",
+   "title": "Team A wins 1H by over 27.5 points?",
+   "sub_title": "Team A wins by over 27.5 points",
+   "floor_strike": 27.5,
+   "scope": "1st Half Spread",
+   "category": "Futebol Americano",
+   "yes": "Team A wins 1H by Over 27.5 pontos",
+   "no": "Team A wins 1H by Over 27.5 pontos No",
+   "group": "Handicap Negativo — Total — 1st Half"
+  },
+  {
+   "ticker": "KXNFL2QSPREAD-26DEC27JACDAL-DAL18",
+   "title": "Team A wins 2Q by over 17.5 points?",
+   "sub_title": "Team A wins by over 17.5 points",
+   "floor_strike": 17.5,
+   "scope": "2nd Quarter Spread",
+   "category": "Futebol Americano",
+   "yes": "Team A wins 2Q by Over 17.5 pontos",
+   "no": "Team A wins 2Q by Over 17.5 pontos No",
+   "group": "Handicap Negativo — Total — 2nd Quarter"
+  },
+  {
+   "ticker": "KXNBASPREAD-26DEC28MINDEN-MIN9",
+   "title": "Team A wins by over 8.5 points",
+   "sub_title": "Team A wins by over 8.5 points",
+   "floor_strike": 8.5,
+   "scope": "Spread",
+   "category": "Basquete",
+   "yes": "Team A wins by Over 8.5 pontos",
+   "no": "Team A wins by Over 8.5 pontos No",
+   "group": "Handicap Negativo — Total — Partida Inteira"
+  },
+  {
+   "ticker": "KXNCAAMB2HSPREAD-26DEC29ARIZUCONN-UCONN8",
+   "title": "Team A wins the 2nd half by over 7.5 points",
+   "sub_title": "Team A wins by over 7.5 points",
+   "floor_strike": 7.5,
+   "scope": "2nd Half Spread",
+   "category": "Basquete",
+   "yes": "Team A wins the 2nd half by Over 7.5 pontos",
+   "no": "Team A wins the 2nd half by Over 7.5 pontos No",
+   "group": "Handicap Negativo — Total — 2nd Half"
+  },
+  {
+   "ticker": "KXNHLSPREAD-26DEC28TORBOS-TOR3",
+   "title": "Team A wins by over 2.5 goals",
+   "sub_title": "Team A wins by over 2.5 goals",
+   "floor_strike": 2.5,
+   "scope": "Spread",
+   "category": "Hóquei",
+   "yes": "Team A wins by Over 2.5 gols",
+   "no": "Team A wins by Over 2.5 gols No",
+   "group": "Handicap Negativo — Partida inteira"
+  },
+  {
+   "ticker": "KXNHL3PSPREAD-26DEC28TORBOS-TOR2",
+   "title": "Team A wins 3rd Period by over 1.5 goals",
+   "sub_title": "Team A wins by over 1.5 goals",
+   "floor_strike": 1.5,
+   "scope": "3rd Period Spread",
+   "category": "Hóquei",
+   "yes": "Team A wins 3rd Period by Over 1.5 gols",
+   "no": "Team A wins 3rd Period by Over 1.5 gols No",
+   "group": "Handicap Negativo — 3rd Period"
+  },
+  {
+   "ticker": "KXMLBF5SPREAD-26JUL281910CLECIN-CLE3",
+   "title": "Team A wins first 5 innings by over 2.5 runs?",
+   "sub_title": "Team A -2.5 first 5 innings",
+   "floor_strike": 2.5,
+   "scope": "First 5 Innings Spread",
+   "category": "Beisebol",
+   "yes": "Team A wins first 5 innings by Over 2.5 runs",
+   "no": "Team A wins first 5 innings by Over 2.5 runs No",
+   "group": "Handicap Negativo — Total — 1st 5 Innings"
+  },
+  {
+   "ticker": "KXKBOSPREAD-26JUL28SSGLG-SSG3",
+   "title": "Will the Team A win by over 2.5 runs?",
+   "sub_title": "Team A wins by over 2.5 runs",
+   "floor_strike": 2.5,
+   "scope": "Spread",
+   "category": "Beisebol",
+   "yes": "the Team A win by Over 2.5 runs",
+   "no": "Will the Team A win by over 2.5 runs: No",
+   "group": "Handicap Negativo — Total — Partida Inteira"
+  },
+  {
+   "ticker": "KXUELSPREAD-26DEC10BOUVIK-BOU2",
+   "title": "Team A wins by more than 1.5 goals?",
+   "sub_title": "Team A wins by more than 1.5 goals",
+   "floor_strike": 1.5,
+   "scope": "Spread",
+   "category": "Futebol",
+   "yes": "Team A wins by more than 1.5 goals",
+   "no": "Team A wins by more than 1.5 goals No",
+   "group": "Handicap Negativo — Total — Partida Inteira"
+  },
+  {
+   "ticker": "KXKNVBSPREAD-26DEC10NIJAJA-NIJ6",
+   "title": "Reg Time: Team A wins by more than 5.5 goals?",
+   "sub_title": "Reg Time: Team A wins by more than 5.5 goals",
+   "floor_strike": 5.5,
+   "scope": "Spread",
+   "category": "Futebol",
+   "yes": "Team A wins by more than 5.5 goals",
+   "no": "Team A wins by more than 5.5 goals No",
+   "group": "Handicap Negativo — Total — Partida Inteira"
+  },
+  {
+   "ticker": "KXUCL1HSPREAD-26DEC10NAPBOU-NAP2",
+   "title": "Team A wins by more than 1.5 goals in the 1st Half",
+   "sub_title": "Team A wins the 1H by more than 1.5 goals",
+   "floor_strike": 1.5,
+   "scope": "1st Half Spread",
+   "category": "Futebol",
+   "yes": "Team A wins the 1H by more than 1.5 goals",
+   "no": "Team A wins by more than 1.5 goals in the 1st Half: No",
+   "group": "Handicap Negativo — Total — 1st Half"
+  },
+  {
+   "ticker": "KXVALORANTSPREAD-26DEC28SENLOUD-SEN2",
+   "title": "Team A wins by over 1.5 maps",
+   "sub_title": "Team A wins by over 1.5 maps",
+   "floor_strike": 1.5,
+   "scope": "Spread",
+   "category": "Esports",
+   "yes": "Team A wins by over 1.5 maps",
+   "no": "Team A wins by over 1.5 maps No",
+   "group": "Handicap de mapas Negativo — Partida inteira"
+  },
+  {
+   "ticker": "KXLOLSPREAD-26DEC28GENT1-GEN3",
+   "title": "Team A wins by over 2.5 games",
+   "sub_title": "Team A wins by over 2.5 games",
+   "floor_strike": 2.5,
+   "scope": "Spread",
+   "category": "Esports",
+   "yes": "Team A wins by Over 2.5 games",
+   "no": "Team A wins by Over 2.5 games No",
+   "group": "Handicap de games Negativo — Partida inteira"
+  },
+  {
+   "ticker": "KXATPGSPREAD-26DEC28ZVEALC-ZVE2",
+   "title": "Will Team A win at least 1.5 more games than Team B?",
+   "sub_title": "Team A -1.5 games",
+   "floor_strike": 1.5,
+   "scope": "Game Spread",
+   "category": "Tênis",
+   "yes": "Team A -1.5 games",
+   "no": "Will Team A win at least 1.5 more games than Team B: No",
+   "group": "Handicap de games Negativo — Partida inteira"
+  }
+ ]
+}

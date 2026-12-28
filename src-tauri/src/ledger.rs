@@ -139,12 +139,17 @@ pub fn merge(antiga: &Value, nova: &Value) -> Result<Value, ()> {
         if n.is_nan() { 0.0 } else { n }
     };
     let (versao_antiga, versao_nova) = (versao(antiga), versao(nova));
+    let formato = |v: &Value| Some(js::number(v.get("_titleFormatVersion"))).filter(|n| !n.is_nan()).unwrap_or(0.0);
     let plataforma = if js::truthy(nova.get("_platform")) { nova.get("_platform") } else { antiga.get("_platform") };
     let atualiza_formato =
         texto_truthy(plataforma).to_lowercase() == "kalshi" && js::truthy(nova.get("title")) && versao_nova > versao_antiga;
     if atualiza_formato {
         atribuir(&mut m, "title", nova.get("title"));
         m.insert("_kalshiTitleFormatVersion".into(), js::numero_json(versao_nova));
+    } else if js::truthy(nova.get("title")) && formato(nova) > formato(antiga) {
+        // SX Bet player props stored before the title had the statistic.
+        atribuir(&mut m, "title", nova.get("title"));
+        atribuir(&mut m, "_titleFormatVersion", nova.get("_titleFormatVersion"));
     } else if js::truthy(antiga.get("title")) && !titulo_fraco(antiga.get("title")) {
         atribuir(&mut m, "title", antiga.get("title"));
     } else if js::truthy(nova.get("title")) {

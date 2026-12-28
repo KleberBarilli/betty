@@ -361,7 +361,10 @@ fn linha_sx(posicao: &Value, mercado: Option<&Value>) -> Result<Map<String, Valu
     if !confronto.is_empty() {
         partes.push(confronto);
     }
-    if js::truthy(resultado.as_ref()) {
+    let prop = titles::sx_player_prop(mercado.get("type"), &texto(resultado.as_ref()));
+    if let Some(p) = &prop {
+        partes.push(p.clone());
+    } else if js::truthy(resultado.as_ref()) {
         partes.push(js::string(resultado.as_ref()));
     }
     let titulo = if partes.is_empty() { "Mercado SX Bet".to_string() } else { partes.join(" - ") };
@@ -374,6 +377,10 @@ fn linha_sx(posicao: &Value, mercado: Option<&Value>) -> Result<Map<String, Valu
     m.insert("id".into(), json!(hash));
     m.insert("conditionId".into(), json!(hash));
     m.insert("title".into(), json!(titulo));
+    if prop.is_some() {
+        // Lets the ledger replace a title stored with the platform's text.
+        m.insert("_titleFormatVersion".into(), json!(1));
+    }
     if let Some(r) = resultado {
         m.insert("outcome".into(), r);
     }
@@ -2032,6 +2039,35 @@ pub async fn saldo_sxbet(estado: &Estado) -> ApiResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sx_props_name_the_statistic_and_keep_the_values() {
+        let row = |kind: i64, one: &str, two: &str, first: bool| {
+            let position = json!({ "marketHash": "0x1", "totalStake": "1000000", "odds": if first { json!({ "outcomeOne": "50000000000000000000" }) } else { json!({ "outcomeTwo": "50000000000000000000" }) } });
+            let market = json!({ "marketHash": "0x1", "type": kind, "outcomeOneName": one, "outcomeTwoName": two, "teamOneName": "Lions", "teamTwoName": "Giants", "sportLabel": "Football" });
+            Value::Object(linha_sx(&position, Some(&market)).unwrap())
+        };
+        let no = row(995, "Isaiah Likely - Yes", "Isaiah Likely - No", false);
+        assert_eq!(no["title"], "Lions vs Giants - Isaiah Likely Under 0.5 touchdowns marcados");
+        assert_eq!(no["outcome"], "Isaiah Likely - No", "the platform's selection is kept");
+        assert_eq!((&no["initialValue"], &no["avgPrice"]), (&json!(1), &json!(0.5)));
+        // Unknown type: the platform's own text.
+        let other = row(1, "Isaiah Likely - Yes", "Isaiah Likely - No", false);
+        assert_eq!(other["title"], "Lions vs Giants - Isaiah Likely - No");
+        assert!(other.get("_titleFormatVersion").is_none());
+
+        // A stored row takes the new title once and nothing else changes.
+        let old = json!({ "_platform": "sxbet", "title": other["title"], "outcome": no["outcome"], "conditionId": "0x1", "realizedPnl": 3.5, "initialValue": 1, "_settledTime": "2026-12-20T10:00:00Z" });
+        let mut new = no.clone();
+        new["realizedPnl"] = json!(3.5);
+        new["_settledTime"] = old["_settledTime"].clone();
+        let merged = ledger::merge(&old, &new).unwrap();
+        for k in ["realizedPnl", "initialValue", "_settledTime", "outcome"] {
+            assert_eq!(merged[k], old[k], "{k}");
+        }
+        assert_eq!(merged["title"], no["title"]);
+        assert_eq!(ledger::merge(&merged, &old).unwrap()["title"], no["title"], "an old row does not bring the old text back");
+    }
 
     #[test]
     fn unidades_e_numeros_como_no_js() {

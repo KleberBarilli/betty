@@ -1287,7 +1287,7 @@ pub(crate) fn anexar_metadados_kalshi(c: &Connection, mut linhas: Vec<Linha>) ->
             Value::String(String::new())
         };
         let mut m = Map::new();
-        for k in ["title", "subtitle", "yes_sub_title", "no_sub_title", "rules_primary"] {
+        for k in ["title", "subtitle", "yes_sub_title", "no_sub_title", "rules_primary", "floor_strike", "strike_type"] {
             if let Some(v) = campo(mercado, k) {
                 m.insert(k.into(), v);
             }

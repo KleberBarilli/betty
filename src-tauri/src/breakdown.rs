@@ -83,7 +83,10 @@ regex!(TOTAL_PERIODO, r"(?i)^((?:1st|2nd) Half|[1-4](?:st|nd|rd|th) Quarter) Tot
 regex!(EMPATE_ANULA, r"(?i)^Draw No Bet(?: Period)?\b");
 regex!(DUPLA_CHANCE, r"(?i)^Double Chance\b");
 regex!(ESCANTEIOS_1X2, r"(?i)^(?:Corners? (?:Match Odds|1X2)|1X2 Corners?)\b");
-regex!(MARGEM_GOLS, r"(?i)^.+ wins? by more than \d+(?:[.,]\d+)? goals?$");
+regex!(MARGIN, r"(?i)^(?:Will\s+)?(?:Reg(?:ulation)?\s*Time\s*:\s*)?(.+?)\s+wins?(?:\s+([^:]+?))?\s+by\s+(?:([^:]+?)\s+)?(?:over|more than)\s+(\d+(?:[.,]\d+)?)\s+(goals?|gols|points?|pontos|runs?|games?|sets?|maps?|mapas)(?:\s+in\s+([^:]+?))?(?:\s*\([^()]*\))?(?::?\s+(Yes|No))?$");
+regex!(MORE_GAMES, r"(?i)^(?:Will\s+)?(.+?)\s+wins?\s+at\s+least\s+(\d+[.,]5)\s+more\s+(games|sets|maps)\s+than\s+.+?(?::?\s+(Yes|No))?$");
+regex!(GAME_LINE, r"(?i)^(.+?)\s+([+-]\d+(?:\.\d+)?)\s+(games|sets|maps)(?::?\s+(Yes|No))?$");
+regex!(FIRST_N_INNINGS, r"(?i)\bfirst (\d+) innings\b");
 regex!(RESULTADO_EMPATE, r"(?i)^(?:Draw|Tie|Empate)$");
 regex!(GOVERNADOR_BR, r"\b(?:governor|governador)\s+(?:of|de|do|da)\s+(?:parana|sao paulo|rio de janeiro|minas gerais|rio grande do sul|santa catarina|bahia|pernambuco|ceara|maranhao|goias|mato grosso|espirito santo|amazonas|para|piaui|sergipe|alagoas|acre|roraima|rondonia|amapa|tocantins|rio grande do norte|paraiba|distrito federal)\b");
 
@@ -221,6 +224,28 @@ fn times_do_confronto(texto: &str) -> Vec<String> {
     VS_OU_V.split(confronto(texto)).map(|t| t.trim().to_lowercase()).collect()
 }
 
+/// Kalshi spreads are margins: "A wins 2Q by Over 7.5 pontos" is A -7.5 in that
+/// period, and "A -1.5 games" is a game handicap (`normalizeMargin()`).
+fn normalize_margin(d: &str) -> Option<String> {
+    let write = |unit: &str, periods: &[Option<regex::Match<'_>>], team: &str, line: String, answer: Option<regex::Match<'_>>| {
+        let kind = match unit.to_lowercase().as_str() {
+            "game" | "games" => "Handicap de games: ",
+            "set" | "sets" => "Handicap de sets: ",
+            "map" | "maps" | "mapas" => "Handicap de mapas: ",
+            _ => "",
+        };
+        let periods: String = periods.iter().flatten().map(|p| FIRST_N_INNINGS.replace(p.as_str(), "1st $1 Innings").into_owned() + " ").collect();
+        format!("{kind}{periods}{team} {}{}", line.replacen(',', ".", 1), answer.map_or(String::new(), |a| format!(" {}", a.as_str())))
+    };
+    if let Some(c) = MARGIN.captures(d) {
+        return Some(write(&c[5], &[c.get(2), c.get(3), c.get(6)], &c[1], format!("-{}", &c[4]), c.get(7)));
+    }
+    if let Some(c) = MORE_GAMES.captures(d) {
+        return Some(write(&c[3], &[], &c[1], format!("-{}", &c[2]), c.get(4)));
+    }
+    GAME_LINE.captures(d).map(|c| write(&c[3], &[], &c[1], c[2].to_string(), c.get(4)))
+}
+
 /// `normalizeDetail()`: reescreve no formato comum as seleções das casas novas.
 /// - "Lay X" da BetDEX e "Not X" da SX Bet são a aposta contra X (como "X ML No");
 /// - "Total Period Second Half: Over 82.5" (Cloudbet) e "Total Goals Over/Under: Over 2.5" (BetDEX);
@@ -251,6 +276,7 @@ fn normalizar_detalhe(detalhe: &str, texto: &str, categoria: &str) -> String {
         let metade = c.get(1).map_or(String::new(), |m| format!("{} ", m.as_str()));
         d = format!("{metade}{}", &c[2]);
     }
+    d = normalize_margin(&d).unwrap_or(d);
     let unidade = match categoria {
         "Futebol" | "Hóquei" => Some("gols"),
         "Basquete" | "Futebol Americano" => Some("pontos"),
@@ -351,10 +377,6 @@ pub fn describe(titulo: &str, categoria: &str) -> String {
                 return format!("{nome} — {escopo}{negativo}");
             }
         }
-        if MARGEM_GOLS.is_match(selecao) {
-            let e = if periodo.is_some() { escopo.as_str() } else { "Partida Inteira" };
-            return format!("Handicap Negativo — Total — {e}{negativo}");
-        }
     }
     if RESULTADO_EMPATE.is_match(selecao) {
         return format!("Empate — {escopo}{negativo}");
@@ -363,6 +385,11 @@ pub fn describe(titulo: &str, categoria: &str) -> String {
         return format!("ML — {escopo}{negativo}");
     }
     if ["Futebol", "Basquete", "Beisebol"].contains(&categoria) && PROPS_JOGADOR.is_match(detalhe) {
+        return "Player props".into();
+    }
+    // Player props in every sport, by the statistic the title confirms.
+    let jogador_da_prop = crate::titles::player_prop_name(detalhe).to_lowercase();
+    if !jogador_da_prop.is_empty() && !times.contains(&jogador_da_prop) {
         return "Player props".into();
     }
     // SX Bet: jogador para marcar touchdown ("Drew Sample - No").

@@ -148,6 +148,11 @@
     if(yn && /^1st \d+ Innings$/.test(p) && scopedInnings && validTeam(scopedInnings[1]))return `${p} ${clean(scopedInnings[1])} ML${negative}`;
     return '';
   }
+  // "A wins by over 7.5 points" (or "A wins 2Q by over ...") is a margin, not a
+  // total: No also covers A losing, so it never becomes Under.
+  const MARGIN_TEAM=/\bwins?\b.* by$/i;
+  // The margin already names its period: "A wins the 2nd half by".
+  const MARGIN_WITH_PERIOD=/\bwins?\s+\S.* by$/i;
   function compactKalshiTotal(title, side, scope = '') {
     const text=clean(title),yn=clean(side).toLowerCase();
     if(!['yes','no'].includes(yn))return '';
@@ -168,11 +173,93 @@
     const line=total[3].replace(',','.'),countUnit=total[5].toLowerCase();
     // Points/goals/runs are discrete. At a fractional line the opposite side
     // is an exact complement; at an integer line the equality case differs.
-    const inverse=yn==='no' && !Number.isInteger(Number(line)) && !/^rounds?$/.test(countUnit);
+    const inverse=yn==='no' && !Number.isInteger(Number(line)) && !/^rounds?$/.test(countUnit) && !MARGIN_TEAM.test(team);
     const ou=inverse ? (/^over$/i.test(total[2])?'Under':'Over') : total[2][0].toUpperCase()+total[2].slice(1).toLowerCase();
     const label=unit(countUnit)||(/^games?$/.test(countUnit)?'games':/^sets?$/.test(countUnit)?'sets':/^assists?$/.test(countUnit)?'assistências':/^strikeouts?$/.test(countUnit)?'strikeouts':/^steals?$/.test(countUnit)?'roubos':/^blocks?$/.test(countUnit)?'bloqueios':countUnit==='shots on target'?'chutes no alvo':/^three.pointers?$/.test(countUnit)?'cestas de 3':'');
     if(!label)return '';
-    return [team,p,ou,line,label,yn==='no'&&!inverse?'No':''].filter(Boolean).join(' ');
+    return [team,MARGIN_WITH_PERIOD.test(team)?'':p,ou,line,label,yn==='no'&&!inverse?'No':''].filter(Boolean).join(' ');
+  }
+  // Player props: "{player} {Over|Under} {line} {statistic}". The statistic
+  // always comes from the platform's own market type and is checked against the
+  // question. When they disagree, the full question is shown instead of a guess.
+  // Kalshi: series (ticker prefix) -> [statistic in the title, label].
+  const KALSHI_PROPS={
+    KXNBAPTS:['points','pontos marcados'], KXNBAREB:['rebounds','rebotes'], KXNBAAST:['assists','assistências'],
+    KXNBA3PT:['threes','bolas de 3'], KXNBASTL:['steals','roubos'], KXNBABLK:['blocks','bloqueios'],
+    KXNBASTOCK:['combined steals and blocks','roubos + bloqueios'],
+    KXNBAPRA:['combined points, rebounds, and assists','pontos + rebotes + assistências'],
+    KXNHLGOAL:['goals','gols marcados'], KXNHLAST:['assists','assistências'], KXNHLPTS:['points','pontos marcados'], KXNHLSAVE:['saves','defesas'],
+    KXNFLTD:['touchdowns','touchdowns marcados'], KXNFLPASSYDS:['passing yards','jardas de passe'],
+    KXNFLRSHYDS:['rushing yards','jardas de corrida'], KXNFLRECYDS:['receiving yards','jardas de recepção'],
+    KXNFLRRYDS:['rushing and receiving yards combined','jardas de corrida + recepção'], KXNFLREC:['receptions','recepções'],
+    KXNFLPASSTDS:['passing touchdowns','touchdowns de passe'], KXNFLPASSCOMP:['passing completions','passes completos'],
+    KXNFLPASSINT:['passing interceptions','interceptações lançadas'],
+    KXNFLLONGREC:['longest reception','jardas na recepção mais longa'], KXNFLLONGRSH:['longest rush','jardas na corrida mais longa']
+  };
+  // Polymarket: sportsMarketType -> [statistic in the question, label].
+  const POLY_PROPS={
+    passing_yards:['passing yards','jardas de passe'], passing_touchdowns:['passing touchdowns','touchdowns de passe'],
+    rushing_yards:['rushing yards','jardas de corrida'], receiving_yards:['receiving yards','jardas de recepção'],
+    receptions:['receptions','recepções'], longest_reception:['longest reception','jardas na recepção mais longa'],
+    anytime_touchdowns:['anytime touchdown','touchdowns marcados'], two_plus_touchdowns:['touchdowns','touchdowns marcados'],
+    points:['points','pontos marcados'], rebounds:['rebounds','rebotes'], assists:['assists','assistências'],
+    threes:['3-pointers made','bolas de 3'], steals:['steals','roubos'], blocks:['blocks','bloqueios'],
+    soccer_player_goals:['goals','gols marcados'], soccer_player_assists:['assists','assistências'], soccer_player_shots_on_target:['shots on target','chutes no alvo'],
+    baseball_player_strikeouts:['strikeouts','strikeouts']
+  };
+  const hasOwn=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+  const PROP_TEXT=/^(.+?)\s+(?:Over|Under)\s+\d+(?:\.\d+)?\s+(?:pontos marcados|gols marcados|touchdowns marcados|touchdowns de passe|jardas de passe|jardas de corrida(?: \+ recepção)?|jardas de recepção|jardas na (?:recepção|corrida) mais longa|recepções|passes completos|interceptações lançadas|bolas de 3|pontos \+ rebotes \+ assistências|roubos \+ bloqueios|rebotes|assistências|roubos|bloqueios|defesas|chutes no alvo|strikeouts)$/;
+  const PROP_QUESTION=/^([^:]+):\s*(?:\d+\+\s+\S|longest (?:reception|rush) over\s+\d)/i;
+  // The player of a prop already written by the functions below, or ''.
+  function playerPropName(text) {
+    const t=clean(text),m=t.match(PROP_TEXT)||t.match(PROP_QUESTION);
+    return m?clean(m[1]):'';
+  }
+  function kalshiPlayerProp(market, ticker, side) {
+    const title=clean(market?.title).replace(/\?+$/,''),yn=clean(side).toLowerCase();
+    const series=clean(ticker).split('-')[0].toUpperCase();
+    const prop=hasOwn(KALSHI_PROPS,series)?KALSHI_PROPS[series]:null;
+    const count=title.match(/^([^:]+):\s*(\d+)\+\s+(.+)$/);
+    if(!title||(!prop&&!count))return '';
+    const answer=yn==='yes'?'Yes':yn==='no'?'No':'';
+    const full=answer?`${title}: ${answer}`:title;
+    if(!prop||!answer)return full;
+    const longest=title.match(/^([^:]+):\s*(longest (?:reception|rush)) over (\d+(?:\.\d+)?) yards$/i);
+    const found=longest?longest[2]:count?.[3];
+    const line=longest?Number(longest[3]):Number(count?.[2])-0.5;
+    const strike=clean(market.strike_type).toLowerCase();
+    if(!found||found.toLowerCase()!==prop[0]||market.floor_strike==null||Number(market.floor_strike)!==line||(strike&&strike!=='greater'))return full;
+    return `${clean((longest||count)[1])} ${answer==='Yes'?'Over':'Under'} ${line} ${prop[1]}`;
+  }
+  function polymarketPlayerProp(type, question, outcome, marketLine) {
+    if(!hasOwn(POLY_PROPS,type))return '';
+    const [stat,label]=POLY_PROPS[type],q=clean(question);
+    const ou=q.match(/^([^:]+):\s*(.+?)\s+O\/U\s+(\d+(?:\.\d+)?)$/i),count=q.match(/^([^:]+):\s*(\d+)\+\s+(.+)$/),anytime=q.match(/^([^:]+):\s*(Anytime Touchdown)$/i);
+    const match=ou||count||anytime;
+    if(!match)return '';
+    const found=ou?ou[2]:count?count[3]:anytime[2];
+    const line=ou?Number(ou[3]):count?Number(count[2])-0.5:0.5;
+    const over=/^(?:yes|over)$/i.test(clean(outcome)),under=/^(?:no|under)$/i.test(clean(outcome));
+    if((!over&&!under)||found.toLowerCase()!==stat||(marketLine!=null&&Number(marketLine)!==line))return '';
+    if(type==='two_plus_touchdowns'&&line!==1.5)return '';
+    // At a whole line, No also covers the exact number: it is not an Under.
+    if(/^no$/i.test(clean(outcome))&&Number.isInteger(line))return '';
+    return `${clean(match[1])} ${over?'Over':'Under'} ${line} ${label}`;
+  }
+  // The NO side of a Kalshi contract never shows the YES text. Kalshi sends the
+  // same yes_sub_title and no_sub_title, so a text equal to either is marked.
+  function kalshiNoTitle(title, side, market) {
+    if(clean(side).toLowerCase()!=='no')return title;
+    const text=clean(title),cut=text.indexOf(' - ');
+    const head=cut<0?'':text.slice(0,cut+3),detail=(cut<0?text:text.slice(cut+3)).replace(/\?+$/,'');
+    const question=clean(market?.title).replace(/\?+$/,''),same=s=>clean(s).replace(/\?+$/,'').toLowerCase()===detail.toLowerCase();
+    // Without the contract, only the formats known to come from the YES side.
+    const yesText=question||clean(market?.yes_sub_title) ? same(market.yes_sub_title)||same(question)
+      : /^[^:]+:\s*(?:\d+\+|over\s+\d+(?:\.\d+)?\s+yards)$|\bwins by more than \d+(?:\.\d+)?\s+goals?$/i.test(detail);
+    if(!detail||!yesText)return title;
+    if(cut<0)return `${detail}: No`;
+    if(/^.+?\s+wins?$/i.test(question)&&!same(question))return `${head}${detail}${/^Reg(?:ulation)?\s*Time\b/i.test(detail)?'':' ML'} No`;
+    return question&&!same(question)?`${head}${question}: No`:`${head}${detail} No`;
   }
   function kalshiDetail(m, side, scope = '', americanFootball = false) {
     if (!m) return '';
@@ -228,7 +315,7 @@
     const periodOnly = before.replace(/:\s*$/,'').trim();
     const team = before && !(p && period(periodOnly)===p && /^(?:first|1st|second|2nd|third|3rd|\d+)/i.test(periodOnly)) && !/^(?:Full Game|First 5 innings|1st Half|2nd Half)\s*:?$/i.test(before) && !/^(?:will there be|there be)$/i.test(before) ? before.replace(/:\s*$/, '') : '';
     const ou = total[1][0].toUpperCase() + total[1].slice(1).toLowerCase();
-    return [team, p, ou, total[2].replace(',', '.'), unit(total[3]), side === 'no' ? 'No' : ''].filter(Boolean).join(' ');
+    return [team, MARGIN_WITH_PERIOD.test(team) ? '' : p, ou, total[2].replace(',', '.'), unit(total[3]), side === 'no' ? 'No' : ''].filter(Boolean).join(' ');
   }
   function drawTitle(d) {
     if(String(d?._platform||'polymarket').toLowerCase()!=='polymarket')return '';
@@ -248,7 +335,10 @@
     const q=clean(m.question), outcome=clean(d.outcome);
     if (!type || !q || !outcome) return '';
     const yn=/^(yes|no)$/i.test(outcome)?outcome[0].toUpperCase()+outcome.slice(1).toLowerCase():'';
-    const matchupSource=[d._titleDisplay,d.title,q].find(v=>/\s+vs\.?\s+/i.test(clean(v).split(' - ')[0]));
+    const isMatchup=v=>/\s+vs\.?\s+/i.test(clean(v).split(' - ')[0]);
+    // A player prop question names only the player: the matchup is in the event texts.
+    const eventTexts=hasOwn(POLY_PROPS,type)&&Array.isArray(d._sportMeta?.texts)?d._sportMeta.texts:[];
+    const matchupSource=[d._titleDisplay,d.title,q,...eventTexts].find(isMatchup);
     let base=clean(matchupHint || matchupSource || d._titleDisplay || d.title).split(' - ')[0].replace(/\s+vs\.\s+/i,' vs ');
     const teams=base.match(/^(.+?)\s+vs\s+(.+)$/i);
     if(teams)base=`${teams[1].split(':').at(-1).trim()} vs ${teams[2].split(':')[0].trim()}`;
@@ -304,6 +394,8 @@
       return yn?`${prefix}Both Teams to Score${p?' '+p:''} ${yn}`:fallback();
     }
     if(['rugby_halftime_result','rugby_second_half_result'].includes(type))return win(type==='rugby_halftime_result'?'1st Half':'2nd Half');
+    const playerProp=polymarketPlayerProp(type,q,outcome,m.line);
+    if(playerProp)return prefix+playerProp;
     const props={assists:'Assistências',soccer_player_shots_on_target:'Chutes no alvo',baseball_player_strikeouts:'Strikeouts'};
     if(props[type]){
       const player=clean(q.split(':')[0]);
@@ -343,7 +435,8 @@
     const meta=d?._kalshiTitleMeta;
     if(String(d?._platform||'').toLowerCase()!=='kalshi'||!meta?.market)return '';
     const q=clean(meta.market.title),scope=clean(meta.scope),source=q+' '+scope;
-    const detail=compactKalshiTotal(q,d.outcome,scope)||selectionDetail(q,d.outcome,scope);
+    const prop=kalshiPlayerProp(meta.market,d.ticker||d.market_ticker||d.slug,d.outcome);
+    const detail=prop||compactKalshiTotal(q,d.outcome,scope)||selectionDetail(q,d.outcome,scope);
     if(detail){
       const raw=clean(d.title).split(' - ')[0];
       const rules=clean(meta.market.rules_primary);
@@ -351,6 +444,7 @@
       const confirmed=clean(d._titleDisplay).split(' - ')[0];
       const matchup=[confirmed,clean(meta.matchup),clean(official),raw].find(t=>/\s+vs\.?\s+/i.test(t)&&!/[?:]/.test(t));
       if(matchup)return `${matchup.replace(/\s+vs\.\s+/i,' vs ')} - ${detail}`;
+      if(prop)return prop;
     }
     let type='';
     const periodNumber=source.match(/\b([1-3])(?:st|nd|rd)\s+period\b/i);
@@ -435,18 +529,19 @@
     }
     if(row && kalshiTitleMissingMatchup(row,text)){
       const side=clean(outcome);
-      const alreadySelected=/^(Yes|No)$/i.test(side) && text.toLowerCase().endsWith(' '+side.toLowerCase());
+      const alreadySelected=/^(Yes|No)$/i.test(side) && (text.toLowerCase().endsWith(' '+side.toLowerCase()) || PROP_TEXT.test(text));
       return {game:'Confronto indisponível',bet:text+(side && !alreadySelected?' — '+side:'')};
     }
     return {game:text||'—',bet:clean(outcome)||'—'};
   }
   function kalshiTitleMissingMatchup(row, title = row?.title) {
     if(String(row?._platform||'').toLowerCase()!=='kalshi')return false;
-    const text=clean(title);
+    const text=clean(title).replace(/:\s*(?:Yes|No)$/i,'');
     if(/\s+(?:vs\.?|versus|@)\s+/i.test(text))return false;
+    if(playerPropName(text))return true;
     if(/\s+vs\.?\s+/i.test(clean(row?._kalshiTitleMeta?.matchup)))return true;
     if(/\b(?:reach|score)\s+\d+\s+points?\s+first\??$|\bscores?\s+(?:the\s+)?first\s+(?:TD|touchdown)\??$|\b(?:first|1st)\s+\d+\s+innings?\s+winner\??$|\bneither team\s+(?:wins?|reach)\b/i.test(text))return true;
     return Boolean(row?.sport) && (/^(?:Over|Under)\s+\d+(?:[.,]\d+)?\s+(?:gols|goals?|runs?|pontos|points?)(?:\s+No)?$/i.test(text) || /^.+?\s+wins\??$/i.test(text));
   }
-  root.BettyMarketTitles = { clean, cleanKalshiMatchup, kalshiBetQualifier, period, unit, sportUnit, sportFromKalshiRules, footballWinner, inningWinnerTitle, compactKalshiTotal, selectionDetail, kalshiDetail, exactMarket, combatTitle, extendedTitle, kalshiSpecialTitle, kalshiTitleMissingMatchup, positionColumns, drawTitle };
+  root.BettyMarketTitles = { clean, cleanKalshiMatchup, kalshiBetQualifier, period, unit, sportUnit, sportFromKalshiRules, footballWinner, inningWinnerTitle, compactKalshiTotal, selectionDetail, playerPropName, kalshiPlayerProp, polymarketPlayerProp, kalshiNoTitle, kalshiDetail, exactMarket, combatTitle, extendedTitle, kalshiSpecialTitle, kalshiTitleMissingMatchup, positionColumns, drawTitle };
 })(globalThis);

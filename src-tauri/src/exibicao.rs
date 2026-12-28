@@ -857,12 +857,14 @@ regex_exata!(KN_AMERICANO, r"(?i)^KX(?:NCAAF|NFL|CFL|UFL|XFL)");
 regex_exata!(KN_VS_PONTO, r"\bvs\.");
 regex_exata!(KN_VS, r"(?i)\s+vs\s+");
 regex_exata!(KN_VENCE, r"(?i)^(.+?)\s+wins?\??$");
-regex_exata!(KN_OU_SOLTO, r"(?i)^Will\s+(over|under)\s+([0-9]+(?:[.,]\d+)?)\s+(goals?|runs?|points?)\s+be\s+scored\??$");
+regex_exata!(KN_OU_SOLTO, r"(?i)^Will\s+(over|under)\s+([0-9]+(?:[.,]\d+)?)\s+(goals?|runs?|points?)\s+be\s+scored\??(?::\s*(?:Yes|No))?$");
 regex_exata!(KN_LADO_EXPLICITO, r"(?i):\s*(Yes|No)$");
 regex_exata!(KN_TEMPO, r"(?i)^(.+?)\s+wins?\s+(1st|first|2nd|second)\s+half$");
 regex_exata!(KN_PRIMEIRO, r"(?i)^(?:1st|first)$");
 regex_exata!(KN_AVANCA, r"(?i)^(.+?)\s+advances?$");
 regex_exata!(KN_TEMPO_NORMAL, r"(?i)^Reg(?:ulation)?\s*Time\s*[:\-–—]\s*(.+)$");
+regex_exata!(KN_MARGIN, r"(?i)\bwins?\b.*\bby\b");
+regex_exata!(KN_NO_FINAL, r"(?i)\s+No$");
 regex_exata!(KN_CINCO_ENTRADAS, r"(?i)^(over|under)\s+([0-9]+(?:[.,]\d+)?)\s+(runs?|goals?|points?)\s+in\s+the\s+first\s+5\s+innings?$");
 regex_exata!(KN_DO_TIME, r"(?i)^(.+?)\s+(over|under)\s+([0-9]+(?:[.,]\d+)?)\s+(runs?|goals?|points?)\s+scored$");
 regex_exata!(KN_SO_LINHA, r"(?i)^(over|under)\s+([0-9]+(?:[.,]\d+)?)$");
@@ -883,6 +885,13 @@ fn unit_from_word(w: &str) -> &'static str {
 
 /// `normalizarNomeMercadoKalshi(d)`. `Err` quando o JS lançaria exceção.
 pub fn normalizar_kalshi(d: &Value) -> R<Value> {
+    let titulo = normalizar_texto_kalshi(d)?;
+    let Value::String(t) = &titulo else { return Ok(titulo) };
+    let mercado = d.get("_kalshiTitleMeta").and_then(|m| m.get("market"));
+    Ok(texto(titles::kalshi_no_title(t, &clean_v(d.get("outcome")), mercado)))
+}
+
+fn normalizar_texto_kalshi(d: &Value) -> R<Value> {
     if !js::truthy(Some(d)) || titles::plataforma(d, "") != "kalshi" {
         return Ok(titulo_ou_vazio(d));
     }
@@ -936,10 +945,12 @@ pub fn normalizar_kalshi(d: &Value) -> R<Value> {
     }
     // Eventos sem o nome dos times em nenhum campo: ao menos o formato Over/Under.
     if let Some(b) = KN_OU_SOLTO.captures(&raw) {
-        return Ok(texto(format!("{} {} {}", cap(&b[1]), b[2].replacen(',', ".", 1), match unit_from_word(&b[3]) {
+        let unidade = match unit_from_word(&b[3]) {
             "" => "gols",
             u => u,
-        })));
+        };
+        let nao = if js::texto_ou_vazio(d.get("outcome")).trim().to_lowercase() == "no" { " No" } else { "" };
+        return Ok(texto(format!("{} {} {unidade}{nao}", cap(&b[1]), b[2].replacen(',', ".", 1))));
     }
     normalizar_kalshi_corpo(d, raw).map(texto)
 }
@@ -980,10 +991,15 @@ fn normalizar_kalshi_corpo(d: &Value, raw: String) -> R<String> {
     }
     if let Some(m) = KN_AVANCA.captures(complemento) {
         let time = Some(find_team(&m[1])).filter(|t| !t.is_empty()).unwrap_or_else(|| trim(&m[1]));
-        return Ok(format!("{confronto} - {time} Advances"));
+        return Ok(format!("{confronto} - {time} Advances{}", if outcome_raw.to_lowercase() == "no" { " No" } else { "" }));
     }
     if let Some(m) = KN_TEMPO_NORMAL.captures(complemento) {
-        let time = Some(find_team(&m[1])).filter(|t| !t.is_empty()).unwrap_or_else(|| trim(&m[1]));
+        let nome = trim(&KN_NO_FINAL.replace(&m[1], ""));
+        // "Reg Time: A wins by more than 1.5 goals" is a margin, not the winner.
+        if KN_MARGIN.is_match(&nome) {
+            return Ok(format!("{confronto} - {nome}{}", if outcome_raw.to_lowercase() == "no" { " No" } else { "" }));
+        }
+        let time = Some(find_team(&nome)).filter(|t| !t.is_empty()).unwrap_or(nome);
         return Ok(format!("{confronto} - {time} ML{}", if outcome_raw.to_lowercase() == "no" { " No" } else { "" }));
     }
     if let Some(m) = KN_CINCO_ENTRADAS.captures(complemento) {
@@ -1054,6 +1070,34 @@ mod tests {
 
     fn titulo(d: Value) -> String {
         titulo_exibicao(&d).unwrap().as_str().unwrap().to_string()
+    }
+
+    /// Same cases as the interface test (`test_player_props.mjs`).
+    #[test]
+    fn polymarket_and_sx_props() {
+        let all: Value = serde_json::from_str(include_str!("../../ferramentas/validacao/player_props.json")).unwrap();
+        let kind = |t: &str, c: &str| crate::breakdown::tipo_mercado(&crate::breakdown::describe(t, c)).to_string();
+        for c in all["polymarket"].as_array().unwrap() {
+            for o in c["outcomes"].as_array().unwrap() {
+                let row = |line: Value| json!({ "_platform": "polymarket", "title": c["question"], "slug": "market", "outcome": o["outcome"],
+                    "_sportMeta": { "texts": ["Team A vs. Team B - Player Props", "team-a-team-b"],
+                        "markets": [{ "slug": "market", "question": c["question"], "sportsMarketType": c["type"], "line": line }] } });
+                let expected = format!("Team A vs Team B - {}", o["pt"].as_str().unwrap());
+                assert_eq!(titulo(row(c["line"].clone())), expected);
+                assert_ne!(titulo(row(json!(99.5))), expected, "a line that does not match is not guessed");
+                assert_eq!(kind(&expected, c["category"].as_str().unwrap()), "Player props");
+            }
+        }
+        for c in all["sxbet"].as_array().unwrap() {
+            for side in ["over", "under"] {
+                let text = titles::sx_player_prop(c.get("type"), c[side].as_str().unwrap()).unwrap();
+                assert_eq!(text, c[format!("{side}_pt")].as_str().unwrap());
+                assert_eq!(kind(&format!("Team A vs Team B - {text}"), "Futebol Americano"), "Player props");
+            }
+            assert_eq!(titles::sx_player_prop(Some(&json!(1)), c["over"].as_str().unwrap()), None, "unknown type");
+        }
+        assert_eq!(titles::sx_player_prop(Some(&json!(995)), "Ambos os lados"), None);
+        assert_eq!(titles::sx_player_prop(None, "Drew Sample - No"), None);
     }
 
     #[test]
